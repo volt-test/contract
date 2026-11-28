@@ -662,6 +662,13 @@ type FilePart struct {
 	// Media type sent in the part's Content-Type header, e.g. "image/png"
 	// (default "application/octet-stream").
 	ContentType string `json:"content_type,omitempty"`
+	// DownloadURL is dispatch-only: the VoltTest backend sets, that is
+	// overwrites, every file's value when it sends a run to the engines,
+	// not only the empty ones, beside path, which still gives the part's
+	// default file name. A value a user submits is refused
+	// (ClientFileURLProblems), not stripped. The published schema leaves it
+	// out.
+	DownloadURL string `json:"download_url,omitempty" jsonschema:"-"`
 }
 
 // MarshalJSON keeps an empty but non-nil header map ("header": {}) in the

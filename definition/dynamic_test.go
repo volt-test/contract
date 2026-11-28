@@ -379,8 +379,9 @@ func TestDynamicWalkersRecurse(t *testing.T) {
 	})
 }
 
-// TestDynamicPublicWalkers checks CloudProblems, MissingEnvProblems,
-// JSONSelectorProblems and Bounds on the steps inside a step group.
+// TestDynamicPublicWalkers checks CloudProblems, MissingEnvProblems, the
+// file walkers, JSONSelectorProblems and Bounds on the steps inside a step
+// group.
 func TestDynamicPublicWalkers(t *testing.T) {
 	d := mustParse(t, []byte(`{"schema_version":"2.0","name":"x","virtual_users":1,"scenarios":[{"name":"a","steps":[`+
 		`{"name":"first",`+get+`},`+
@@ -390,11 +391,23 @@ func TestDynamicPublicWalkers(t *testing.T) {
 		`"extract":[{"variable_name":"v","selector":"$.a b","type":"json"}]},`+
 		`{"name":"raw","request":{"method":"PUT","url":"https://x/","body_base64":"AAAA"}}]}]}]}`))
 	want := []definition.Problem{
-		{Path: "scenarios[0].steps[1].steps[0].request.files.doc.path", Message: "is not available on VoltTest Cloud yet; run this test headless"},
 		{Path: "scenarios[0].steps[1].steps[1].request.body_base64", Message: "is not available on VoltTest Cloud yet; run this test headless"},
 	}
 	if got := definition.CloudProblems(d, 1); !reflect.DeepEqual(got, want) {
 		t.Errorf("CloudProblems =\n%s\nwant\n%s", cloudProblemLines(got), cloudProblemLines(want))
+	}
+	if got := definition.FilePaths(d); !reflect.DeepEqual(got, []string{"a.pdf"}) {
+		t.Errorf("FilePaths = %q", got)
+	}
+	const grouped = "scenarios[0].steps[1].steps[0].request.files.doc.path"
+	if got := definition.UnuploadedFileProblems(d); len(got) != 1 || got[0].Path != grouped {
+		t.Errorf("UnuploadedFileProblems =\n%s\nwant one problem at %s", cloudProblemLines(got), grouped)
+	}
+	if got := definition.MissingFileProblems(d, nil); len(got) != 1 || got[0].Path != grouped {
+		t.Errorf("MissingFileProblems =\n%s\nwant one problem at %s", cloudProblemLines(got), grouped)
+	}
+	if got := definition.MissingFileProblems(d, map[string]bool{"a.pdf": true}); got != nil {
+		t.Errorf("MissingFileProblems with the path uploaded =\n%s\nwant nil", cloudProblemLines(got))
 	}
 	wantEnv := []definition.Problem{
 		missingEnv("scenarios[0].steps[1].steps[0].request.url", "${env.A}"),

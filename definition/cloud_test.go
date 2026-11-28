@@ -328,23 +328,22 @@ func TestMissingEnvProblemsManyRefs(t *testing.T) {
 
 const cloudBinary = "is not available on VoltTest Cloud yet; run this test headless"
 
-// Binary request content is refused on VoltTest Cloud at each value: the
-// request body_base64, then each file's path or content_base64 by field
-// name. Multipart fields alone are allowed. The message does not point to
-// content_base64 as a way around a path.
+// Inline binary request content is refused on VoltTest Cloud at each
+// value: the request body_base64, then each file's content_base64 by field
+// name. Multipart fields alone are allowed, and so is a file by path, which
+// is uploaded out of band (see TestCloudProblemsFileParity).
 func TestCloudProblemsInlineBinary(t *testing.T) {
 	const rp = "scenarios[0].steps[0].request"
 	for _, tc := range []struct {
 		fixture string
 		want    []definition.Problem
 	}{
-		{"cloud_multipart_path.json", []definition.Problem{{Path: rp + ".files.doc.path", Message: cloudBinary}}},
+		{"cloud_multipart_path.json", nil},
 		{"cloud_multipart_content.json", []definition.Problem{{Path: rp + ".files.doc.content_base64", Message: cloudBinary}}},
 		{"cloud_body_base64.json", []definition.Problem{{Path: rp + ".body_base64", Message: cloudBinary}}},
 		{"cloud_multipart_fields.json", nil},
 		{"multipart.json", []definition.Problem{
 			{Path: rp + ".files.avatar.content_base64", Message: cloudBinary},
-			{Path: rp + ".files.report.path", Message: cloudBinary},
 			{Path: "scenarios[0].steps[1].request.body_base64", Message: cloudBinary},
 		}},
 	} {
@@ -359,8 +358,8 @@ func TestCloudProblemsInlineBinary(t *testing.T) {
 	}
 }
 
-// Binary content is refused step by step, and file names are quoted like
-// other keys. A file's filename is scanned for ${env.*} after the fields
+// Inline binary content is refused step by step, and file names are quoted
+// like other keys. A file's filename is scanned for ${env.*} after the fields
 // and before the headers, by field name.
 func TestCloudProblemsInlineBinaryOrder(t *testing.T) {
 	data := cloudStepsDoc(`{"base_url": "https://api.test"}`, `
@@ -370,7 +369,6 @@ func TestCloudProblemsInlineBinaryOrder(t *testing.T) {
 	wantCloudProblems(t, data, 1, []definition.Problem{
 		{Path: "scenarios[0].steps[0].request.body_base64", Message: cloudBinary},
 		{Path: `scenarios[0].steps[1].request.files["a b"].content_base64`, Message: cloudBinary},
-		{Path: "scenarios[0].steps[1].request.files.z.path", Message: cloudBinary},
 	})
 	wantMissingEnv(t, data, nil, []definition.Problem{
 		missingEnv("scenarios[0].steps[0].request.url", "${env.A}"),

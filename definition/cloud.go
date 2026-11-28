@@ -3,16 +3,38 @@ package definition
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
 )
 
 const (
-	cloudPathMessage   = "must be inline PEM on VoltTest Cloud (a file path cannot be read on a cloud node)"
-	cloudSetupMessage  = " scenarios are not supported on VoltTest Cloud yet; run them with the headless engine"
-	cloudBinaryMessage = "is not available on VoltTest Cloud yet; run this test headless"
-	missingEnvMessage  = " has no value; supply it in the run's env"
+	cloudPathMessage      = "must be inline PEM on VoltTest Cloud (a file path cannot be read on a cloud node)"
+	cloudSetupMessage     = " scenarios are not supported on VoltTest Cloud yet; run them with the headless engine"
+	cloudBinaryMessage    = "is not available on VoltTest Cloud yet; run this test headless"
+	missingEnvMessage     = " has no value; supply it in the run's env"
+	cloudFilePartsMessage = "is one of %d multipart file parts in the definition; VoltTest Cloud takes at most %d, " +
+		"counting every step that sends a file"
+	unuploadedFileMessage = "has not been uploaded; upload the test's files before dispatching the run"
+	missingFileMessage    = "has no uploaded file; upload it before the run"
+	clientFileURLMessage  = "is set by VoltTest when a run is dispatched; remove it from the definition"
+)
+
+// Limits on the files a VoltTest Cloud run can carry. They are part of the
+// contract, not operator settings: a backend that took a file over them
+// would hand every node a file the node refuses, after the run has started.
+const (
+	// MaxCloudFileBytes bounds one uploaded multipart file (5 MiB).
+	MaxCloudFileBytes = 5 << 20
+	// MaxCloudFilesTotalBytes bounds one test's uploaded files together
+	// (20 MiB).
+	MaxCloudFilesTotalBytes = 20 << 20
+	// MaxCloudFileParts bounds the multipart file parts of a definition.
+	// Occurrences count, so a path sent by several steps counts once per
+	// step: each part costs a download URL in the document that dispatches
+	// the run, and that document is small.
+	MaxCloudFileParts = 10
 )
 
 // CloudProblems reports what VoltTest Cloud refuses in a parsed v2
@@ -22,13 +44,24 @@ const (
 //     inline PEM;
 //   - binary request content, per leaf step (steps inside step groups
 //     included, at their own paths): the request body_base64, then each
-//     multipart file's path or content_base64, by field name. Cloud
-//     nodes cannot receive file content yet;
+//     multipart file's content_base64, by field name. Cloud nodes cannot
+//     receive inline content;
+//   - the files entry that brings the definition over MaxCloudFileParts
+//     file parts, once, after the per-step refusals;
 //   - each run_once and each teardown scenario.
 //
 // ${env.*} references are not refused here: a cloud run supplies their
 // values. MissingEnvProblems reports the ones it has no value for, so
 // call both.
+//
+// A multipart file given by path is not refused either: it is uploaded out
+// of band, and the dispatching backend sets, that is overwrites, every
+// file's download_url, not only the empty ones, for the node to download
+// the file before the load starts. ClientFileURLProblems reports a
+// download_url a submitted definition carries, MissingFileProblems the
+// paths a test holds no uploaded file for, and UnuploadedFileProblems the
+// files a dispatched definition has no download_url for, so a caller calls
+// those too.
 //
 // A scenario's own load and start_at are not refused here. No current
 // refusal depends on nodes; it is kept for callers.
@@ -51,6 +84,9 @@ func CloudProblems(d *Definition, nodes int) []Problem {
 			}
 		}
 	}
+	// parts counts file-part occurrences; over is the entry that crossed
+	// MaxCloudFileParts, reported once with the total.
+	parts, over := 0, ""
 	for i, sc := range d.Scenarios {
 		forEachLeaf(sc.Steps, indexPath("scenarios", i), func(sp string, st *Step) {
 			rp := sp + ".request"
@@ -60,14 +96,18 @@ func CloudProblems(d *Definition, nodes int) []Problem {
 			}
 			for _, name := range slices.Sorted(maps.Keys(r.Files)) {
 				fp, f := joinPath(rp+".files", name), r.Files[name]
-				if f.Path != "" {
-					ps = append(ps, Problem{Path: fp + ".path", Message: cloudBinaryMessage})
+				parts++
+				if parts == MaxCloudFileParts+1 {
+					over = fp
 				}
 				if f.ContentBase64 != "" {
 					ps = append(ps, Problem{Path: fp + ".content_base64", Message: cloudBinaryMessage})
 				}
 			}
 		})
+	}
+	if over != "" {
+		ps = append(ps, Problem{Path: over, Message: fmt.Sprintf(cloudFilePartsMessage, parts, MaxCloudFileParts)})
 	}
 	for i, sc := range d.Scenarios {
 		sp := indexPath("scenarios", i)
@@ -108,6 +148,121 @@ func MissingEnvProblems(d *Definition, have map[string]bool) []Problem {
 	var ps []Problem
 	forEachTemplate(d, func(path, src string) { ps = appendEnvRefs(ps, path, src, have) })
 	return ps
+}
+
+// FilePaths returns the distinct multipart file paths of a parsed v2
+// definition, sorted. Steps inside step groups are included. These are the
+// paths a caller uploads a file for and keys MissingFileProblems' have on.
+//
+// It returns nil for a nil or v1 definition, and for one that sends no file
+// by path.
+func FilePaths(d *Definition) []string {
+	if d == nil || d.IsV1() {
+		return nil
+	}
+	seen := map[string]bool{}
+	forEachFile(d, func(_ string, f FilePart) {
+		if f.Path != "" {
+			seen[f.Path] = true
+		}
+	})
+	return slices.Sorted(maps.Keys(seen))
+}
+
+// ClientFileURLProblems reports each multipart file of a parsed v2
+// definition that carries a download_url, at
+// scenarios[i].steps[j].request.files.<name>.download_url, by field name
+// and with steps inside step groups at their own paths. The value is never
+// repeated.
+//
+// download_url is dispatch-only, so a submitted definition must not hold
+// one: call this where a user's definition arrives (test create and
+// update, and dispatch before any URL is set) instead of removing the key,
+// and no caller has to walk step groups to find a file a user hid in one.
+// It says nothing about which URL is there: on a dispatched document, where
+// the backend has set every file's download_url, it reports every file.
+//
+// It returns nil for a nil or v1 definition. The result is not capped;
+// callers that build a ValidationError bound it.
+func ClientFileURLProblems(d *Definition) []Problem {
+	if d == nil || d.IsV1() {
+		return nil
+	}
+	var ps []Problem
+	forEachFile(d, func(fp string, f FilePart) {
+		if f.DownloadURL != "" {
+			ps = append(ps, Problem{Path: fp + ".download_url", Message: clientFileURLMessage})
+		}
+	})
+	return ps
+}
+
+// UnuploadedFileProblems reports each multipart file of a parsed v2
+// definition that has a path but no download_url, at
+// scenarios[i].steps[j].request.files.<name>.path, by field name and with
+// steps inside step groups at their own paths.
+//
+// The backend sets download_url at dispatch, from the file the test
+// uploaded; a file left without one cannot be read on a cloud node. This is
+// not part of CloudProblems, because a test is created and updated with
+// paths alone, before a file can be uploaded for one: only dispatch needs
+// every path uploaded. Run it on the definition a run is dispatched with,
+// after the backend has set the URLs: it reads whether a URL is set, not
+// whose it is, so it cannot catch one a user submitted
+// (ClientFileURLProblems does).
+//
+// It returns nil for a nil or v1 definition. The result is not capped;
+// callers that build a ValidationError bound it.
+func UnuploadedFileProblems(d *Definition) []Problem {
+	if d == nil || d.IsV1() {
+		return nil
+	}
+	var ps []Problem
+	forEachFile(d, func(fp string, f FilePart) {
+		if f.Path != "" && f.DownloadURL == "" {
+			ps = append(ps, Problem{Path: fp + ".path", Message: unuploadedFileMessage})
+		}
+	})
+	return ps
+}
+
+// MissingFileProblems reports each multipart file of a parsed v2 definition
+// whose path is not in have, at each path where it is written:
+// scenarios[i].steps[j].request.files.<name>.path, by field name and with
+// steps inside step groups at their own paths.
+//
+// have holds definition file paths, never contents or URLs: a path whose
+// entry is missing or false has no uploaded file, so a nil have reports
+// every file. One path written by several steps is reported once per path,
+// as MissingEnvProblems reports one name. FilePaths lists the keys to look
+// up, and how a path maps to stored bytes is the caller's business.
+//
+// It returns nil for a nil or v1 definition. The result is not capped;
+// callers that build a ValidationError bound it.
+func MissingFileProblems(d *Definition, have map[string]bool) []Problem {
+	if d == nil || d.IsV1() {
+		return nil
+	}
+	var ps []Problem
+	forEachFile(d, func(fp string, f FilePart) {
+		if f.Path != "" && !have[f.Path] {
+			ps = append(ps, Problem{Path: fp + ".path", Message: missingFileMessage})
+		}
+	})
+	return ps
+}
+
+// forEachFile calls fn with each multipart file of each leaf step of d, by
+// field name, and the path of its files entry.
+func forEachFile(d *Definition, fn func(fp string, f FilePart)) {
+	for i, sc := range d.Scenarios {
+		forEachLeaf(sc.Steps, indexPath("scenarios", i), func(sp string, st *Step) {
+			r := st.Request
+			for _, name := range slices.Sorted(maps.Keys(r.Files)) {
+				fn(joinPath(sp+".request.files", name), r.Files[name])
+			}
+		})
+	}
 }
 
 // forEachTemplate calls fn with each template value of d and its path, in
