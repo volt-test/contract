@@ -126,7 +126,7 @@ func typeNames(m map[reflect.Type]bool) []string {
 // rejects in v2 are exactly the fields the published schema leaves out,
 // apart from dispatch-only fields that Parse accepts but users never write.
 func TestV1OnlyFieldsMatchSchemaExclusions(t *testing.T) {
-	dispatchOnly := map[string]bool{"DataConfig.DataDownloadURL": true}
+	dispatchOnly := map[string]bool{"DataConfig.DataDownloadURL": true, "FilePart.DownloadURL": true}
 
 	all := map[reflect.Type]bool{}
 	reachable(reflect.TypeOf(Definition{}), true, all)

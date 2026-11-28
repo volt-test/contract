@@ -1384,9 +1384,10 @@ is a preview, and so did `multipart`, `files` and `body_base64`.
   value (with GNU `base64`, use `base64 -w0`). Together they may decode to
   at most 10 MiB per definition (`definition.MaxInlineBinaryBytes`); send
   larger files by path. Problems never repeat the value.
-- **VoltTest Cloud** does not take files or `body_base64` yet; a
-  multipart body with `fields` only is fine. See
-  [VoltTest Cloud](#volttest-cloud).
+- **VoltTest Cloud** does not take inline content (`content_base64`,
+  `body_base64`) yet; a multipart body with `fields` only is fine, and a
+  file given by `path` is uploaded before the run and downloaded by each
+  node. See [VoltTest Cloud](#volttest-cloud).
 
 ## Dynamic steps
 
@@ -1500,30 +1501,58 @@ Dynamic steps joined schema_version "2.0" while it is a preview.
 
 A definition that `Parse` accepts can still be refused by VoltTest Cloud.
 `definition.CloudProblems(def, nodes)` lists the refusals for a run on
-`nodes` nodes, and `definition.MissingEnvProblems(def, have)` the
-`${env.NAME}` references the run supplies no value for, so every reader
-refuses the same things with the same paths and messages:
+`nodes` nodes, `definition.MissingEnvProblems(def, have)` the
+`${env.NAME}` references the run supplies no value for, and
+`ClientFileURLProblems`, `FilePaths`, `MissingFileProblems` and
+`UnuploadedFileProblems` cover multipart files, so every reader refuses
+the same things with the same paths and messages:
 
 ```go
+// Wherever a user's definition arrives: test create and update, and
+// dispatch before any file download_url is set. Never on a dispatched
+// definition: ClientFileURLProblems reports every file once the backend
+// has set the URLs.
 ps := definition.CloudProblems(def, nodes)
 ps = append(ps, definition.MissingEnvProblems(def, have)...)
+ps = append(ps, definition.ClientFileURLProblems(def)...)
+if dispatching {
+	// Only a dispatch needs a file for every file path; a test is
+	// created and updated with paths that have no file yet. uploaded
+	// holds the paths the test does have a file for.
+	ps = append(ps, definition.MissingFileProblems(def, uploaded)...)
+}
 if len(ps) > 0 {
 	return &definition.ValidationError{Problems: ps}
 }
 ```
+
+At dispatch, once the backend has set every file's `download_url`, only
+this one call runs over the definition the nodes will receive. The block
+above must **not** run on it: `ClientFileURLProblems` reports every file
+once the URLs are set.
+
+```go
+if ps := definition.UnuploadedFileProblems(dispatched); len(ps) > 0 {
+	return &definition.ValidationError{Problems: ps}
+}
+```
+
+The file calls are described at the end of this section.
 
 `CloudProblems` reports, in this order:
 
 1. **File paths in `tls`.** A `client_cert`, `client_key` or `ca_cert`
    that is not inline PEM (`IsInlinePEM`): a cloud node cannot read a
    file. The value is never repeated.
-2. **Binary request content.** For each step, the request's
-   `body_base64`, then each multipart file's `path` or `content_base64`,
-   by field name: "is not available on VoltTest Cloud yet; run this test
-   headless". VoltTest Cloud cannot ship file content to its nodes yet,
-   and a path names a file that is not on the node. A multipart body with
-   `fields` only is allowed.
-3. **Setup and teardown.** Each `run_once` and each `teardown` scenario,
+2. **Inline binary request content.** For each step, the request's
+   `body_base64`, then each multipart file's `content_base64`, by field
+   name: "is not available on VoltTest Cloud yet; run this test
+   headless". VoltTest Cloud cannot ship inline content to its nodes yet.
+   A multipart body with `fields` only is allowed, and so is a file given
+   by `path` (see below).
+3. **Too many file parts.** The `files` entry that brings the definition
+   over `definition.MaxCloudFileParts` parts, once, at that entry.
+4. **Setup and teardown.** Each `run_once` and each `teardown` scenario,
    at that flag.
 
 No current refusal depends on `nodes`; it is kept for callers. A
@@ -1551,6 +1580,38 @@ cannot read environment variables (see [Templates](#templates)). Keys in
 `body_json`, names in `fields`, cookie and variable names, and the
 `skip_if`, `only_if`, `checks` and `extract` of a step, which are
 literal, are not scanned.
+
+A multipart file given by `path` is **not** refused. The file is uploaded
+to VoltTest before the run, and the dispatching backend **sets every**
+file's `download_url` — overwriting, not filling the empty ones — so each
+node downloads its file before the load starts. `path` stays as written
+and still gives the part's default file name, so a node sends the request
+the definition describes. Four functions go with it, each reporting at
+the definition's own paths, step groups included:
+
+- `definition.ClientFileURLProblems(def)` reports each file that carries
+  a `download_url`, at `...files.<name>.download_url`: the key is
+  dispatch-only, so a definition a user submits must not hold one. Call
+  it where a user's definition arrives, instead of removing the key; on a
+  dispatched definition it reports every file, because it reads whether a
+  URL is set, not whose. The value is never repeated.
+- `definition.FilePaths(def)` lists the distinct file paths, sorted: the
+  paths a caller has to hold a file for.
+- `definition.MissingFileProblems(def, uploaded)` reports each file whose
+  path `uploaded` does not hold, the way `MissingEnvProblems` reports a
+  name with no value; a `nil` map reports every file.
+- `definition.UnuploadedFileProblems(def)` reports each file with a
+  `path` and no `download_url`, at `...files.<name>.path`, so run it on
+  the definition the nodes receive. It is not part of `CloudProblems`: a
+  test is created and updated with paths alone, before a file can be
+  uploaded for one, and only dispatch needs every path uploaded.
+
+The file limits are part of the contract, not operator settings, so a
+backend cannot accept a file that every node then refuses:
+`MaxCloudFileBytes` (5 MiB per file), `MaxCloudFilesTotalBytes` (20 MiB
+for one test) and `MaxCloudFileParts` (10 file parts in a definition,
+counting every step that sends a file, so a path sent by two steps counts
+twice).
 
 Steps inside a [step group](#step-groups) are scanned at their own paths,
 such as `scenarios[0].steps[2].steps[0].request.url`, for binary content

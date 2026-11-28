@@ -865,11 +865,13 @@ func TestSchemaAgreesWithParse(t *testing.T) {
 }
 
 // requireSchemaAccepts fails when the schema rejects a document that Parse
-// accepted as v2. The one documented exception is data_download_url, which
-// Parse accepts (the backend sets it at dispatch) and the schema leaves out.
+// accepted as v2. The documented exceptions are the dispatch-only download
+// URLs, a data source's data_download_url and a multipart file's
+// download_url, which Parse accepts (the backend sets them at dispatch) and
+// the schema leaves out.
 func requireSchemaAccepts(t testing.TB, s *validator.Schema, data []byte) {
 	t.Helper()
-	if bytes.Contains(data, []byte("data_download_url")) {
+	if bytes.Contains(data, []byte("download_url")) {
 		return
 	}
 	inst, err := validator.UnmarshalJSON(bytes.NewReader(data))
@@ -943,7 +945,7 @@ func TestSchemaShape(t *testing.T) {
 	// No v1-only or dispatch-only key appears anywhere in the schema.
 	raw := string(readFile(t, schemaPath))
 	for _, k := range []string{"weights", "report_type", "cloud", "api_key", "cloud_timeout",
-		"existing_test_id", "skip_lookup", "validate", "\"header\"", "data_download_url", "expected"} {
+		"existing_test_id", "skip_lookup", "validate", "\"header\"", "data_download_url", "download_url", "expected"} {
 		if strings.Contains(raw, "\""+strings.Trim(k, "\"")+"\":") {
 			t.Errorf("schema contains %s", k)
 		}

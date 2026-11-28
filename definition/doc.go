@@ -77,11 +77,21 @@
 // backend must strip any user-supplied value before calling Parse on a
 // definition a user submits. The published JSON Schema leaves it out.
 //
+// A multipart file's download_url is dispatch-only in the same way: the
+// backend sets it from the file the test uploaded out of band, and a node
+// downloads the file before the load starts. It differs in what happens to
+// a client-supplied value: Parse accepts it and ClientFileURLProblems
+// refuses it, rather than the backend stripping it, and at dispatch the
+// backend sets every file's download_url, not only the empty ones. The
+// schema leaves it out. The file's path is kept beside it and still gives
+// the part's default file name, so an upload does not change the bytes a
+// node sends.
+//
 // # JSON Schema
 //
 // schema/test-definition.schema.json describes v2 definitions. It is
 // necessary, not sufficient: every definition Parse accepts as v2 passes
-// the schema (data_download_url aside), but Parse is stricter. It also
+// the schema (download URLs aside), but Parse is stricter. It also
 // checks durations, URL forms, unique names, parts of the load model,
 // threshold expressions and their scopes, and the check rules the schema
 // cannot express: one operator per check and only those its type takes,
@@ -424,11 +434,16 @@
 // # VoltTest Cloud (v2)
 //
 // CloudProblems lists what VoltTest Cloud refuses in a definition Parse
-// accepts, for a run on a given number of nodes: tls file paths, binary
-// request content (files and body_base64), and run_once and teardown
+// accepts, for a run on a given number of nodes: tls file paths, inline
+// binary request content (a file's content_base64 and body_base64), more
+// than MaxCloudFileParts multipart file parts, and run_once and teardown
 // scenarios, in that order. ${env.*} references are not refused there: a
 // cloud run supplies their values, and MissingEnvProblems reports the
 // references it has no value for (cookie and var values included), from
-// the names it is given. Both return nil for v1. The README section
-// "VoltTest Cloud" gives the paths and messages.
+// the names it is given. A multipart file given by path is not refused
+// either: it is uploaded out of band, ClientFileURLProblems refuses a
+// download_url a user submitted, and MissingFileProblems and
+// UnuploadedFileProblems report the files a run has no upload and no URL
+// for. All of them return nil for v1. The README section "VoltTest Cloud"
+// gives the paths and messages.
 package definition
