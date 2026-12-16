@@ -1,0 +1,291 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/volt-test/contract/main/schema/progress.schema.json",
+  "title": "VoltTest progress event",
+  "description": "One line of `volt-test --progress jsonl`: each line is one JSON object, on stderr or in --progress-file. Only event and time are always present; each other property's description names the events that carry it. log events can come before started. When written, started is the first event that is not log and completed the last one. completed can be missing when the engine ends early (a second signal, a kill, or some errors before the load starts). It is written just before the result document, so it does not prove that stdout holds a complete document. Read events in file order: time is not monotonic in line order (stage_changed carries its stage boundary, window its window_end). This format is a preview: any part of it can change until 2.0.0. New properties can be added without notice, so readers must ignore properties they do not know. See docs/running-the-engine.md in this repository.",
+  "type": "object",
+  "required": ["event", "time"],
+  "properties": {
+    "event": {
+      "description": "started: the run began. window: one 1 s window of completed requests. stage_changed: a staged or ramping_rate run entered a stage. threshold_breached: a threshold with abort_on_fail failed while the run was going, one event per such threshold, followed by aborting. aborting: the run is stopping, because of a signal or a breached threshold; written at most once. completed: the run ended; when written, it is the last event that is not log. log: one line of diagnostic text from the engine.",
+      "type": "string",
+      "enum": ["started", "window", "stage_changed", "aborting", "completed", "log", "threshold_breached"]
+    },
+    "time": {
+      "description": "RFC 3339 with nanoseconds, UTC. window: window_end. stage_changed: the stage boundary (approximate; stage 0's can precede started's). Otherwise when the line was written.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "protocol_version": {
+      "description": "started. Same value as `volt-test --version --json` prints.",
+      "type": "integer"
+    },
+    "engine_version": {
+      "description": "started. The engine's version as a plain string, for example \"1.2.2\" or \"2.0.0-preview.1\". Do not assume a fixed format.",
+      "type": "string"
+    },
+    "schema_version": {
+      "description": "started. Schema version of the definition being run: \"1\" for a v1 definition (schema_version missing or null, 1, \"1\" or \"1.0\"), \"2.0\" for a v2 definition (preview).",
+      "type": "string"
+    },
+    "name": {
+      "description": "started. The test name.",
+      "type": "string"
+    },
+    "window_ms": {
+      "description": "started. Window size in milliseconds: 1000.",
+      "type": "integer"
+    },
+    "load": {
+      "$ref": "#/$defs/load"
+    },
+    "scenarios": {
+      "description": "started: every defined scenario (scenario_name, weight), in definition order. window: every defined scenario's share of the window, in definition order, then any other scenario name, sorted.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/scenario"
+      }
+    },
+    "window_start": {
+      "description": "window. Start of the window, RFC 3339 UTC. The first window starts at the run's start time.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "window_end": {
+      "description": "window. End of the window, RFC 3339 UTC. The last window ends at the run's end.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "phase": {
+      "description": "window, schema_version 2.x only. load, or grace for a window that starts once the load's duration has ended: the virtual users still running are finishing their iterations within stop_grace, and start no new one. A run without a duration has only load windows.",
+      "type": "string",
+      "enum": ["load", "grace"]
+    },
+    "active_vus": {
+      "description": "window, schema_version 1 only (a v2 run writes active_virtual_users instead). Active virtual users.",
+      "type": "integer"
+    },
+    "active_virtual_users": {
+      "description": "window, schema_version 2.x only (a v1 run writes active_vus instead). The virtual users running: each counts from the end of its ramp-up delay until it exits, so the count rises with ramp_up and falls as virtual users exit after a ramp-down or at the end of the run; a virtual user finishing its iteration within stop_grace or ramp_down_grace still counts. On a rate or ramping_rate load, every virtual user allocated so far (preallocated plus those spawned, never more than max_virtual_users) until it exits at the end of the run. A window with requests reads the count at its last request; one without requests reads the count nearest its end, and the window holding the run's end (and any after it) the count left when the run's last windows are written, 0 once every virtual user has exited.",
+      "type": "integer"
+    },
+    "total_requests": {
+      "description": "window: requests that completed in the window. completed: the run's total requests (the result document's summary.total_requests).",
+      "type": "integer"
+    },
+    "failed_requests": {
+      "description": "window.",
+      "type": "integer"
+    },
+    "requests_per_second": {
+      "description": "window. total_requests over the window's actual span.",
+      "type": "number"
+    },
+    "error_rate": {
+      "description": "window. Failed requests / total requests * 100 (percent).",
+      "type": "number"
+    },
+    "percentiles": {
+      "$ref": "#/$defs/percentiles"
+    },
+    "target_rate": {
+      "description": "window, rate and ramping_rate loads only. Iterations the schedule had due in the window, per second of the window's span.",
+      "type": "number"
+    },
+    "achieved_rate": {
+      "description": "window, rate and ramping_rate loads only. Iterations started in the window (handed to a virtual user), per second of the window's span. Below target_rate when iterations were dropped; it can also differ slightly from target_rate at the window's edges.",
+      "type": "number"
+    },
+    "dropped_iterations": {
+      "description": "window, rate and ramping_rate loads only. Iterations that fell due in the window while every virtual user was busy and max_virtual_users were running, so they were not started. The run's total is the result document's summary.dropped_iterations.",
+      "type": "integer"
+    },
+    "stage": {
+      "description": "stage_changed. Index of the stage entered, from 0.",
+      "type": "integer"
+    },
+    "stage_count": {
+      "description": "stage_changed. Number of stages.",
+      "type": "integer"
+    },
+    "target": {
+      "description": "stage_changed. The stage's target virtual users; on a ramping_rate load, its target rate in iterations per load.time_unit_ms.",
+      "type": "integer"
+    },
+    "duration_ms": {
+      "description": "stage_changed. The stage's duration in milliseconds.",
+      "type": "integer"
+    },
+    "reason": {
+      "description": "aborting. Why the run is stopping: \"signal\" (the engine received a signal) or \"threshold\" (a threshold with abort_on_fail failed). A free-form string: readers must accept other values.",
+      "type": "string"
+    },
+    "grace_ms": {
+      "description": "aborting, for signal aborts only (omitted for reason threshold). How long the engine waits for the run to stop, in milliseconds.",
+      "type": "integer"
+    },
+    "threshold": {
+      "description": "threshold_breached. The breached threshold, in the result document's thresholds[] form, evaluated over the run so far (from the run's start to the event's time).",
+      "$ref": "#/$defs/threshold"
+    },
+    "status": {
+      "description": "completed. The run's status, as in the result document.",
+      "type": "string",
+      "enum": ["completed", "stopped", "failed", "aborted"]
+    },
+    "late_requests": {
+      "description": "completed. Requests not counted in any window: they completed in a window already written, or were dropped before it was written.",
+      "type": "integer"
+    },
+    "drained": {
+      "description": "completed. The run finished before the stream ended. Only then is the sum of window total_requests plus late_requests equal to total_requests.",
+      "type": "boolean"
+    },
+    "message": {
+      "description": "log. One line of text.",
+      "type": "string"
+    }
+  },
+  "$defs": {
+    "load": {
+      "description": "started. The load profile.",
+      "type": "object",
+      "properties": {
+        "mode": {
+          "description": "The load type. A staged load is \"staged\" on schema_version 1 and \"stages\" on 2.x; rate and ramping_rate are 2.x only.",
+          "type": "string",
+          "enum": ["constant", "staged", "stages", "rate", "ramping_rate"]
+        },
+        "virtual_users": {
+          "description": "constant: the virtual users. staged: the peak target. stages: the larger of initial_virtual_users and the peak target. rate and ramping_rate: max_virtual_users. With scenario pools: the run's peak, the test-level model's plus every pool's.",
+          "type": "integer"
+        },
+        "duration_ms": {
+          "description": "Total duration in milliseconds; for a staged, stages or ramping_rate run, the sum of the stages. With scenario pools: the run's length, the latest start_at plus pool length or the test-level model's length.",
+          "type": "integer"
+        },
+        "ramp_up_ms": {
+          "description": "0 for rate and ramping_rate loads.",
+          "type": "integer"
+        },
+        "stages": {
+          "description": "Empty for constant and rate loads. ramping_rate: the rate stages, target being iterations per time_unit_ms at the stage's end.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/stage"
+          }
+        },
+        "initial_virtual_users": {
+          "description": "stages only (schema_version 2.x): the virtual users the run starts with, the definition's initial_virtual_users (default 1). The first stage moves from it to its target. With scenario pools, the test-level model's; a pool's own is not reported.",
+          "type": "integer"
+        },
+        "stop_grace_ms": {
+          "description": "schema_version 2.x only, when the test-level model runs scenarios for a duration: its stop_grace in milliseconds (default 30000; 0 cuts at once). With scenario pools, the test-level model's; a pool's own is not reported.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "ramp_down_grace_ms": {
+          "description": "stages only (schema_version 2.x): the ramp_down_grace in milliseconds (default 30000; 0 cuts at once).",
+          "type": "integer",
+          "minimum": 0
+        },
+        "rate": {
+          "description": "rate only. Iterations started per time_unit_ms.",
+          "type": "integer"
+        },
+        "time_unit_ms": {
+          "description": "rate and ramping_rate only. The rate's time unit in milliseconds, truncated; omitted for a time unit under 1 ms.",
+          "type": "integer"
+        },
+        "preallocated_virtual_users": {
+          "description": "rate and ramping_rate only. Virtual users started before the first iteration.",
+          "type": "integer"
+        },
+        "max_virtual_users": {
+          "description": "rate and ramping_rate only. The most virtual users the run may allocate; past it, due iterations are dropped.",
+          "type": "integer"
+        }
+      }
+    },
+    "stage": {
+      "type": "object",
+      "properties": {
+        "duration_ms": { "type": "integer" },
+        "target": { "type": "integer" }
+      }
+    },
+    "scenario": {
+      "description": "started carries scenario_name and weight; window carries the rest.",
+      "type": "object",
+      "properties": {
+        "scenario_name": { "type": "string" },
+        "weight": { "type": "integer" },
+        "total_requests": { "type": "integer" },
+        "failed_requests": { "type": "integer" },
+        "requests_per_second": { "type": "number" },
+        "error_rate": {
+          "description": "Percent.",
+          "type": "number"
+        },
+        "percentiles": {
+          "$ref": "#/$defs/percentiles"
+        },
+        "skipped": {
+          "description": "Steps of the scenario that a skip_if or only_if skipped in the window, by the time they were skipped (schema_version 2.x only). Omitted when 0. A skip recorded after its window was written is in no window; the result's per-step skipped has every one.",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "percentiles": {
+      "description": "Latency percentiles in milliseconds at microsecond resolution, for requests completed in the window. Absent when the window has no requests.",
+      "type": "object",
+      "properties": {
+        "p50": { "type": "number" },
+        "p95": { "type": "number" },
+        "p99": { "type": "number" }
+      }
+    },
+    "threshold": {
+      "description": "A threshold evaluated against its scope's totals over its window: the whole run (started_at..ended_at) in the result document's thresholds[], started_at..time in abort_reason.thresholds and in a threshold_breached progress event. On schema_version 2.x with a duration, rps is the load's own rate: the requests the scope recorded between the start and the end of the load, over that window (the load's start to the earlier of that time and the load's end). Requests made by setup or teardown scenarios, or completed in the stop_grace, are outside it and are not counted, so rps can differ from summary.requests_per_second. Percentiles are read from the scope's HDR histogram, the one behind hdr_data.",
+      "type": "object",
+      "required": ["scope", "expr", "actual", "unit", "status", "passed"],
+      "properties": {
+        "scope": {
+          "description": "Where the threshold was declared: the whole test, one scenario (its steps combined) or one step.",
+          "type": "string",
+          "enum": ["test", "scenario", "step"]
+        },
+        "scenario": {
+          "description": "The scenario's name. Omitted for scope test.",
+          "type": "string"
+        },
+        "step": {
+          "description": "The step's name. Only for scope step.",
+          "type": "string"
+        },
+        "expr": {
+          "description": "The threshold expression as written, for example \"p95 < 500ms\".",
+          "type": "string"
+        },
+        "actual": {
+          "description": "The measured value in unit; null when status is no_data. Durations are milliseconds rounded to the microsecond, rates are percent, rps is requests over the window.",
+          "type": ["number", "null"]
+        },
+        "unit": {
+          "description": "Unit of actual: \"ms\" for durations, \"%\" for rates, \"bytes\" for sizes, \"req/s\" for rps, and \"\" for counts.",
+          "type": "string"
+        },
+        "status": {
+          "description": "passed: the expression held. failed: it did not. no_data: the scope had nothing to measure (for example a latency threshold on a step that never ran), which fails the run.",
+          "type": "string",
+          "enum": ["passed", "failed", "no_data"]
+        },
+        "passed": {
+          "description": "true exactly when status is passed.",
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

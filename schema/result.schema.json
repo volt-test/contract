@@ -1,0 +1,463 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/volt-test/contract/main/schema/result.schema.json",
+  "title": "VoltTest result document",
+  "description": "The result of one run, written by `volt-test --output json` as one JSON document on stdout, and in --output-file when that flag is given. Some errors end a run without writing one. This format is a preview: any part of it can change until 2.0.0. New properties can be added without notice, so readers must ignore properties they do not know. See docs/running-the-engine.md in this repository.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "protocol_version",
+    "engine_version",
+    "passed",
+    "status",
+    "started_at",
+    "ended_at",
+    "summary",
+    "scenario_stats",
+    "errors",
+    "checks",
+    "thresholds"
+  ],
+  "properties": {
+    "schema_version": {
+      "description": "Schema version of the definition that was run: \"1\" for a v1 definition (schema_version missing or null, 1, \"1\" or \"1.0\"), \"2.0\" for a v2 definition (preview).",
+      "type": "string"
+    },
+    "protocol_version": {
+      "description": "Version of the engine's input and output format (flags, result document, progress stream, exit codes). Same value as `volt-test --version --json` prints.",
+      "type": "integer"
+    },
+    "engine_version": {
+      "description": "The engine's version as a plain string, for example \"1.2.2\" or \"2.0.0-preview.1\". Do not assume a fixed format.",
+      "type": "string"
+    },
+    "passed": {
+      "description": "The run's verdict. true exactly when status is \"completed\", no check failed (the sum of checks[].fails is 0, not counting checks whose on_fail is record) and every threshold passed (a failed or no_data threshold makes it false). A 2.x run is also false when the target answered no request; a response of any status counts as an answer. Requests that fail after the target answered do not make it false by themselves: a run whose every response is HTTP 500 passes unless a check or a threshold such as error_rate catches it. Read this value; do not re-evaluate thresholds.",
+      "type": "boolean"
+    },
+    "status": {
+      "description": "completed: the run reached its end. stopped: it was stopped before its end, for example by a signal. failed: an engine error ended it. aborted: a threshold with abort_on_fail failed while the run was going, and the engine stopped it (see abort_reason).",
+      "type": "string",
+      "enum": ["completed", "stopped", "failed", "aborted"]
+    },
+    "started_at": {
+      "description": "When the run started, RFC 3339 with nanoseconds, UTC.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "ended_at": {
+      "description": "When the load phase ended, RFC 3339 with nanoseconds, UTC. On schema_version 2.x it includes any stop_grace: when the last virtual user exited, at most the load's duration plus its grace.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "summary": {
+      "$ref": "#/$defs/summary"
+    },
+    "scenario_stats": {
+      "description": "Every defined scenario and step, in definition order, including steps that never ran.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/scenario"
+      }
+    },
+    "errors": {
+      "description": "Failed requests grouped by their error text, sorted by count (highest first), then type.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/error"
+      }
+    },
+    "checks": {
+      "description": "One entry per check in definition order: scenario, step, then check (a v2 check or a v1 validator).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/check"
+      }
+    },
+    "thresholds": {
+      "description": "One entry per threshold of the definition, in definition order: the test's, then each scenario's followed by its steps'. Empty when the definition has none (always for v1). For an aborted run these are still evaluated over started_at..ended_at, except rps on a run with a duration, measured over the load only (see $defs.threshold).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/threshold"
+      }
+    },
+    "abort_reason": {
+      "$ref": "#/$defs/abort_reason"
+    }
+  },
+  "$defs": {
+    "abort_reason": {
+      "description": "Why the engine aborted the run. Present exactly when status is aborted.",
+      "type": "object",
+      "required": ["reason", "time", "thresholds"],
+      "properties": {
+        "reason": {
+          "description": "\"threshold\": a threshold with abort_on_fail failed. Readers must accept other values.",
+          "type": "string"
+        },
+        "time": {
+          "description": "When the engine decided to abort, RFC 3339 with nanoseconds, UTC. At least the threshold's delay_abort after started_at.",
+          "type": "string",
+          "format": "date-time"
+        },
+        "thresholds": {
+          "description": "The abort_on_fail thresholds that failed at time, evaluated over started_at..time. Each is failed; a scope with nothing measured yet never aborts.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/threshold"
+          }
+        }
+      }
+    },
+    "summary": {
+      "description": "Whole-run summary. Flat *_latency_ms fields are integer milliseconds (truncated); percentiles has microsecond resolution.",
+      "type": "object",
+      "required": [
+        "total_requests",
+        "successful_requests",
+        "failed_requests",
+        "avg_latency_ms",
+        "min_latency_ms",
+        "max_latency_ms",
+        "p50_latency_ms",
+        "p90_latency_ms",
+        "p95_latency_ms",
+        "p99_latency_ms",
+        "requests_per_second",
+        "error_rate",
+        "checks",
+        "checks_passed",
+        "check_failures"
+      ],
+      "properties": {
+        "total_requests": { "type": "integer" },
+        "successful_requests": { "type": "integer" },
+        "failed_requests": { "type": "integer" },
+        "avg_latency_ms": { "type": "number" },
+        "min_latency_ms": { "type": "number" },
+        "max_latency_ms": { "type": "number" },
+        "p50_latency_ms": { "type": "number" },
+        "p90_latency_ms": { "type": "number" },
+        "p95_latency_ms": { "type": "number" },
+        "p99_latency_ms": { "type": "number" },
+        "requests_per_second": { "type": "number" },
+        "error_rate": {
+          "description": "Failed requests / total requests * 100 (a failure rate, percent).",
+          "type": "number"
+        },
+        "checks": {
+          "description": "Check evaluations, cumulative.",
+          "type": "integer"
+        },
+        "checks_passed": { "type": "integer" },
+        "check_failures": { "type": "integer" },
+        "check_rate": {
+          "description": "checks_passed / checks * 100 (a pass rate, percent). Omitted when no check was evaluated.",
+          "type": "number"
+        },
+        "percentiles": {
+          "$ref": "#/$defs/percentiles"
+        },
+        "hdr_data": {
+          "$ref": "#/$defs/hdr_data"
+        },
+        "timings": {
+          "$ref": "#/$defs/timings"
+        },
+        "iterations": {
+          "description": "Completed scenario iterations in the whole run (schema_version 2.x only; 0 when none completed, omitted on v1). Interrupted iterations are not counted.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "iteration_duration": {
+          "$ref": "#/$defs/iteration_duration"
+        },
+        "dropped_iterations": {
+          "description": "Iterations an arrival-rate load (rate, ramping_rate) could not start because every virtual user was busy and max_virtual_users were running (schema_version 2.x only; 0 on constant and staged loads, omitted on v1).",
+          "type": "integer",
+          "minimum": 0
+        },
+        "interrupted_iterations": {
+          "description": "Iterations still running when a stop_grace or ramp_down_grace ran out, so they were cancelled (schema_version 2.x only; 0 when none was, omitted on v1). They are in neither iterations nor iteration_duration, and the request each had in flight is not recorded. A stop, a signal or an abort cuts iterations without counting them here.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "iterations_due": {
+          "description": "Reserved. Not written to this document; ignore it if present.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "iterations_started": {
+          "description": "Reserved. Not written to this document; ignore it if present.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "scenario": {
+      "description": "One defined scenario, in definition order: the result document lists every defined scenario, including one that never ran (iterations 0 on 2.x).",
+      "type": "object",
+      "required": ["scenario_name", "steps"],
+      "properties": {
+        "scenario_name": { "type": "string" },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          }
+        },
+        "iterations": {
+          "description": "The scenario's completed iterations (schema_version 2.x only; 0 when none completed, omitted on v1).",
+          "type": "integer",
+          "minimum": 0
+        },
+        "iteration_duration": {
+          "$ref": "#/$defs/iteration_duration"
+        },
+        "dropped_iterations": {
+          "description": "The scenario's dropped iterations, same rules as summary.dropped_iterations. Each due iteration is given its scenario before a virtual user is looked for, so every drop belongs to one scenario.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "interrupted_iterations": {
+          "description": "The scenario's interrupted iterations, same rules as summary.interrupted_iterations.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "iterations_due": {
+          "description": "Reserved. Not written to this document; ignore it if present.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "iterations_started": {
+          "description": "Reserved. Not written to this document; ignore it if present.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "step": {
+      "type": "object",
+      "required": [
+        "step_name",
+        "total_requests",
+        "successful_requests",
+        "failed_requests",
+        "avg_latency_ms",
+        "min_latency_ms",
+        "max_latency_ms",
+        "p50_latency_ms",
+        "p90_latency_ms",
+        "p95_latency_ms",
+        "p99_latency_ms",
+        "requests_per_second",
+        "error_rate"
+      ],
+      "properties": {
+        "step_name": { "type": "string" },
+        "total_requests": { "type": "integer" },
+        "successful_requests": { "type": "integer" },
+        "failed_requests": { "type": "integer" },
+        "avg_latency_ms": { "type": "number" },
+        "min_latency_ms": { "type": "number" },
+        "max_latency_ms": { "type": "number" },
+        "p50_latency_ms": { "type": "number" },
+        "p90_latency_ms": { "type": "number" },
+        "p95_latency_ms": { "type": "number" },
+        "p99_latency_ms": { "type": "number" },
+        "requests_per_second": { "type": "number" },
+        "error_rate": { "type": "number" },
+        "percentiles": {
+          "$ref": "#/$defs/percentiles"
+        },
+        "hdr_data": {
+          "$ref": "#/$defs/hdr_data"
+        },
+        "timings": {
+          "$ref": "#/$defs/timings"
+        },
+        "redirects": {
+          "description": "Redirects followed by the step's requests, summed over them (schema_version 2.x only). Each request is still one sample, with its final status and a duration covering every hop; a request that failed mid-chain, too_many_redirects included, counts the hops it followed. Omitted when 0, which is always the case on v1.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "http2_requests": {
+          "description": "Requests in the step whose final response was HTTP/2. Present on a schema_version 2.x run for every step with total_requests > 0, 0 on a plain-http target; omitted on v1 and on a step with no requests.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "http2_rate": {
+          "description": "http2_requests / total_requests * 100, a percent like error_rate. The denominator is total_requests, so a request that failed before any response counts: a step with connect or TLS failures is below 100 even when every response was HTTP/2. Present on a schema_version 2.x run for every step with total_requests > 0, 0 on a plain-http target; omitted on v1 and on a step with no requests.",
+          "type": "number",
+          "minimum": 0
+        },
+        "skipped": {
+          "description": "How many times the step's skip_if or only_if skipped it (schema_version 2.x only). A skipped step sends nothing and is in none of the other counts. Omitted when 0, which is always the case on v1.",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "percentiles": {
+      "description": "Latency quantiles in milliseconds at microsecond resolution, from the scope's HDR histogram. Omitted for a scope with no requests. A quantile is approximate (within about 0.1%), so it can be slightly above max, which is exact.",
+      "type": "object",
+      "required": ["p50", "p75", "p90", "p95", "p99", "p99.9", "max"],
+      "properties": {
+        "p50": { "type": "number" },
+        "p75": { "type": "number" },
+        "p90": { "type": "number" },
+        "p95": { "type": "number" },
+        "p99": { "type": "number" },
+        "p99.9": { "type": "number" },
+        "max": {
+          "description": "The exact recorded maximum, not read from the histogram.",
+          "type": "number"
+        }
+      }
+    },
+    "timings": {
+      "description": "HTTP phase breakdown of the scope's sampled requests (schema_version 2.x only). connecting: opening the TCP connection, DNS lookup excluded. tls_handshaking: the TLS handshake. sending: from having a connection to the request being fully written. waiting: from the request being written to the first response byte (the ttfb threshold metric). receiving: from the first response byte to the end of the body read. A reused connection or HTTP/2 stream reports 0 for connecting and tls_handshaking. Values in milliseconds at microsecond resolution. Only a request that got a response is sampled, and only when the request was fully written before the response began: a connection error, a timeout before the response begins or too many redirects gives no sample. A response is sampled whatever its status and whether or not it passes its checks; count says how many were sampled. Omitted when the scope has no sampled request, which is always the case on v1.",
+      "type": "object",
+      "required": ["count", "connecting", "tls_handshaking", "sending", "waiting", "receiving"],
+      "properties": {
+        "count": {
+          "description": "Sampled requests; every phase aggregates exactly these. At most total_requests.",
+          "type": "integer"
+        },
+        "connecting": { "$ref": "#/$defs/phase_timing" },
+        "tls_handshaking": { "$ref": "#/$defs/phase_timing" },
+        "sending": { "$ref": "#/$defs/phase_timing" },
+        "waiting": {
+          "description": "Time to first byte (ttfb). Its percentiles come from the scope's own TTFB HDR histogram, so a ttfb_pNN threshold's actual equals the matching percentile and a ttfb_avg threshold's actual equals avg; that histogram is never written as hdr_data.",
+          "type": "object",
+          "required": ["avg", "min", "max", "percentiles"],
+          "properties": {
+            "avg": { "type": "number" },
+            "min": { "type": "number" },
+            "max": { "type": "number" },
+            "percentiles": { "$ref": "#/$defs/percentiles" }
+          }
+        },
+        "receiving": { "$ref": "#/$defs/phase_timing" }
+      }
+    },
+    "iteration_duration": {
+      "description": "Duration of the scope's completed iterations (schema_version 2.x only), think time included, in milliseconds at microsecond resolution: avg rounded to the microsecond, min and max exact, percentiles from the scope's iteration HDR histogram (never written as hdr_data). An iteration_duration threshold's actual equals the matching field. Omitted when iterations is 0, and on v1.",
+      "type": "object",
+      "required": ["avg", "min", "max", "percentiles"],
+      "properties": {
+        "avg": { "type": "number" },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "percentiles": { "$ref": "#/$defs/percentiles" }
+      }
+    },
+    "phase_timing": {
+      "description": "One phase's average (rounded to the microsecond), minimum and maximum in milliseconds.",
+      "type": "object",
+      "required": ["avg", "min", "max"],
+      "properties": {
+        "avg": { "type": "number" },
+        "min": { "type": "number" },
+        "max": { "type": "number" }
+      }
+    },
+    "hdr_data": {
+      "description": "The scope's HDR histogram (HdrHistogram V2 compressed, base64 text starting HISTFA), base64-encoded once more, so it starts with SElTVEZB. Only with --include-histograms.",
+      "type": "string",
+      "contentEncoding": "base64"
+    },
+    "error": {
+      "type": "object",
+      "required": ["type", "message", "count"],
+      "properties": {
+        "type": {
+          "description": "The error text that groups these requests, for example \"[Broken page] GET http://localhost:18080/fail: http_500\". Free-form text for people, not a category: it can contain the request URL, query string included, and its wording can change. Do not parse it.",
+          "type": "string"
+        },
+        "message": {
+          "description": "The error text, for display. Today it is the same text as type; do not rely on that.",
+          "type": "string"
+        },
+        "count": { "type": "integer" }
+      }
+    },
+    "check": {
+      "type": "object",
+      "required": ["name", "scope", "passes", "fails", "rate"],
+      "properties": {
+        "name": { "type": "string" },
+        "scope": {
+          "type": "object",
+          "required": ["scenario", "step"],
+          "properties": {
+            "scenario": { "type": "string" },
+            "step": { "type": "string" }
+          }
+        },
+        "type": {
+          "description": "The check type, an attribute (not part of the check's identity). Known values: status, header, body, json, html, timing, url, cookie. v1 validators map status_code to status, json to json and header to header. Omitted when unknown; readers must accept values not listed here.",
+          "type": "string"
+        },
+        "on_fail": {
+          "description": "What a failure of this v2 check does: record counts toward check_rate only and never fails the run by itself (only through a check_rate threshold), fail also fails its request and the run, abort also ends the virtual user's iteration. Omitted for v1 validators.",
+          "type": "string",
+          "enum": ["record", "fail", "abort"]
+        },
+        "passes": {
+          "description": "Passed evaluations, cumulative.",
+          "type": "integer"
+        },
+        "fails": {
+          "description": "Failed evaluations, cumulative.",
+          "type": "integer"
+        },
+        "rate": {
+          "description": "passes / (passes + fails) * 100 (a pass rate, percent); 0 when never evaluated.",
+          "type": "number"
+        }
+      }
+    },
+    "threshold": {
+      "description": "A threshold evaluated against its scope's totals over its window: the whole run (started_at..ended_at) in the result document's thresholds[], started_at..time in abort_reason.thresholds and in a threshold_breached progress event. On schema_version 2.x with a duration, rps is the load's own rate: the requests the scope recorded between the start and the end of the load, over that window (the load's start to the earlier of that time and the load's end). Requests made by setup or teardown scenarios, or completed in the stop_grace, are outside it and are not counted, so rps can differ from summary.requests_per_second. Percentiles are read from the scope's HDR histogram, the one behind hdr_data.",
+      "type": "object",
+      "required": ["scope", "expr", "actual", "unit", "status", "passed"],
+      "properties": {
+        "scope": {
+          "description": "Where the threshold was declared: the whole test, one scenario (its steps combined) or one step.",
+          "type": "string",
+          "enum": ["test", "scenario", "step"]
+        },
+        "scenario": {
+          "description": "The scenario's name. Omitted for scope test.",
+          "type": "string"
+        },
+        "step": {
+          "description": "The step's name. Only for scope step.",
+          "type": "string"
+        },
+        "expr": {
+          "description": "The threshold expression as written, for example \"p95 < 500ms\".",
+          "type": "string"
+        },
+        "actual": {
+          "description": "The measured value in unit; null when status is no_data. Durations are milliseconds rounded to the microsecond, rates are percent, rps is requests over the window.",
+          "type": ["number", "null"]
+        },
+        "unit": {
+          "description": "Unit of actual: \"ms\" for durations, \"%\" for rates, \"bytes\" for sizes, \"req/s\" for rps, and \"\" for counts.",
+          "type": "string"
+        },
+        "status": {
+          "description": "passed: the expression held. failed: it did not. no_data: the scope had nothing to measure (for example a latency threshold on a step that never ran), which fails the run.",
+          "type": "string",
+          "enum": ["passed", "failed", "no_data"]
+        },
+        "passed": {
+          "description": "true exactly when status is passed.",
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}
