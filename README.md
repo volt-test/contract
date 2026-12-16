@@ -11,6 +11,7 @@ itself is proprietary and is not part of this repository.
 |---|---|
 | `definition` | Test-definition types, `Parse`, schema_version checks, VoltTest Cloud refusals |
 | `thresholds` | Threshold expressions (parser, metric catalog, scopes) and the evaluator: snapshots, node merge, results |
+| `schema` | The JSON Schemas of the engine's result document and progress stream, embedded (see [Engine output](#engine-output)) |
 
 Runtime dependency: `thresholds` uses
 [hdrhistogram-go](https://github.com/HdrHistogram/hdrhistogram-go) for
@@ -1623,6 +1624,18 @@ to about 128 bytes. Both return nil for a v1 definition. The list is not
 capped; `ValidationError.Error` shows the first 100. Thresholds are not
 part of it: whether a metric is measured depends on the engine release
 that runs the test.
+
+## Engine output
+
+The engine writes a result document at the end of a run and, on request,
+a stream of progress events while it runs.
+[docs/running-the-engine.md](docs/running-the-engine.md) describes how to
+start the engine, read both, and tell from the exit code and the document
+whether a run passed. The formats are defined by
+[`schema/result.schema.json`](schema/result.schema.json) and
+[`schema/progress.schema.json`](schema/progress.schema.json), and
+[`samples/`](samples/README.md) holds real runs that validate against
+them. Like v2 definitions, both formats are a preview until 2.0.0.
 
 ## Compatibility
 
