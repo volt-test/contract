@@ -15,6 +15,8 @@ var (
 	BodyTypesForTest        = bodyTypes
 	ResponseTypesForTest    = responseTypes
 	MinEngineReleaseForTest = minEngineRelease
+	URLHostsForTest         = urlHosts
+	IsNonPublicHostForTest  = isNonPublicHost
 )
 
 // MaxKeptForTest is how many problems or paths an error keeps, and

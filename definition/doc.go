@@ -436,14 +436,20 @@
 // CloudProblems lists what VoltTest Cloud refuses in a definition Parse
 // accepts, for a run on a given number of nodes: tls file paths, inline
 // binary request content (a file's content_base64 and body_base64), more
-// than MaxCloudFileParts multipart file parts, and run_once and teardown
-// scenarios, in that order. ${env.*} references are not refused there: a
+// than MaxCloudFileParts multipart file parts, run_once and teardown
+// scenarios, and a base_url, target url or absolute step URL whose literal
+// host is local or private, in that order: an empty host, localhost or a
+// name under .localhost, or an address in 127.0.0.0/8, ::1, 0.0.0.0, ::,
+// 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, fc00::/7, 169.254.0.0/16 (the
+// cloud metadata address) or fe80::/10, IPv4-mapped and legacy IPv4 forms
+// included; non-ASCII characters, which net/http maps to ASCII before
+// dialing, are not mapped. ${env.*} references are not refused there: a
 // cloud run supplies their values, and MissingEnvProblems reports the
-// references it has no value for (cookie and var values included), from
-// the names it is given. A multipart file given by path is not refused
-// either: it is uploaded out of band, ClientFileURLProblems refuses a
-// download_url a user submitted, and MissingFileProblems and
-// UnuploadedFileProblems report the files a run has no upload and no URL
-// for. All of them return nil for v1. The README section "VoltTest Cloud"
-// gives the paths and messages.
+// references it has no value for (cookie and var values included), from the
+// names it is given. A multipart file given by path is not refused either:
+// it is uploaded out of band, ClientFileURLProblems refuses a download_url
+// a user submitted, and MissingFileProblems and UnuploadedFileProblems
+// report the files a run has no upload and no URL for. All of them return
+// nil for v1. The README section "VoltTest Cloud" gives the paths and
+// messages.
 package definition

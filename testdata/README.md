@@ -160,6 +160,14 @@ one, contains "secret".
   `TestCloudProblemsInlineBinary` in `definition/cloud_test.go` checks
   them. The other accepted and rejected cases are in
   `definition/http_tier2_test.go`.
+  `cloud_nonpublic_hosts.json` has a local or private host VoltTest Cloud
+  refuses at every position it checks (`base_url`, `target.url`, a step,
+  a step in a group, a private and the metadata address) next to a
+  relative step it does not report; `cloud_nonpublic_lookalikes.json`
+  has public hosts that look local and the public neighbours of each
+  refused range, which it allows. `TestCloudProblemsNonPublicFixtures` in
+  `definition/nonpublic_host_test.go` checks them, and
+  `TestCloudProblemsNonPublicHost` there has the other cases.
   `scenario_load.json` has a test-level constant load for two weighted
   scenarios next to one scenario `load` of each type, two with
   `start_at` and one with `weight: 0`; `scenario_load_only.json` has no

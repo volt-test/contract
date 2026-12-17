@@ -1555,6 +1555,41 @@ The file calls are described at the end of this section.
    over `definition.MaxCloudFileParts` parts, once, at that entry.
 4. **Setup and teardown.** Each `run_once` and each `teardown` scenario,
    at that flag.
+5. **Local and private hosts.** `target.base_url`, then `target.url`,
+   then each absolute step `request.url`, when its host is local or
+   private: "must not name a local or private network address
+   (localhost, loopback, private or link-local, including the cloud
+   metadata address) on VoltTest Cloud, where it would reach the load
+   node or its network; use a public address, or run this test
+   headless". The URL is never repeated.
+
+A host is local or private when it is empty (`http://:8080/`, which
+`net/http` dials on the local machine), `localhost` or a name ending in
+`.localhost` (any case, trailing dots ignored), or an IP address in
+127.0.0.0/8, ::1, 0.0.0.0, ::, 10.0.0.0/8, 172.16.0.0/12,
+192.168.0.0/16, fc00::/7, 169.254.0.0/16 (169.254.169.254 included) or
+fe80::/10. IPv4-mapped IPv6 (`[::ffff:10.0.0.1]`), zoned addresses and
+the legacy IPv4 forms (`127.1`, `2130706433`, `0xa9fea9fe`,
+`0177.0.0.1`) count too. The host is read as `net/url` reads it: after
+the last `@` of the userinfo, before any `/`, `?` or `#`, and
+percent-decoded. A relative step URL takes the host of `base_url`, which
+is reported once. A host that holds a `${...}` reference is not read,
+but a reference in the port or the userinfo does not hide a literal
+host: `http://localhost:${env.PORT}/` is refused.
+
+This is a check of what the definition says, not of where the run
+connects. It does not see values set at run time (vars, extracted
+values, data files, `${env.NAME}`), redirects, DNS names that resolve
+to a local or private address, names the load node's hosts file maps to
+one, or ranges outside the list above, such as 100.64.0.0/10. Nor does
+it map non-ASCII characters to ASCII, which `net/http` does before it
+dials: fullwidth, superscript or mathematical digits, fullwidth or
+ideographic dots and letter forms such as `ℓ` all map, so
+`http://１２７.０.０.１/` reaches 127.0.0.1 but is not refused. A
+`${...}` in the userinfo or the port can also move the host once
+rendered: for `http://example.com:${p}/` with `p` set to `80@127.0.0.1`,
+`net/url` reads everything after the last `@` as the host, so the
+request goes to 127.0.0.1.
 
 No current refusal depends on `nodes`; it is kept for callers. A
 scenario's own `load` and `start_at` are not refused here (see [Scenario
