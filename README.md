@@ -1566,8 +1566,12 @@ value for: "`${env.API_TOKEN}` has no value; supply it in the run's env".
 `have` holds **names**, never values — a reference's name is the text
 after `env.` up to its first filter `|`, and a name whose entry is
 missing or `false` has no value, so a `nil` `have` reports every
-reference. Each distinct reference is reported as written, filters
-included, at each path where it appears: `target.base_url`, each
+reference. Each distinct name is reported as `${env.NAME}`, without its
+filters (a filter argument such as a `default` value is never repeated),
+at each path where it appears. A name that is not letters, digits and
+`_` (the engine refuses it) is never repeated either: it is reported as
+"an `${env.*}` reference has an invalid name; names use letters, digits
+and _". Paths are visited in this order: `target.base_url`, each
 test-level `cookies` value and then each `vars` value (each by sorted
 name), then for each scenario its `cookies` and `vars` values, and for
 each of its steps the request `url`, `body`, every string value in
