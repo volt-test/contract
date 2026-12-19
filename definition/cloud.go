@@ -14,6 +14,7 @@ const (
 	cloudSetupMessage     = " scenarios are not supported on VoltTest Cloud yet; run them with the headless engine"
 	cloudBinaryMessage    = "is not available on VoltTest Cloud yet; run this test headless"
 	missingEnvMessage     = " has no value; supply it in the run's env"
+	invalidEnvNameMessage = "an ${env.*} reference has an invalid name; names use letters, digits and _"
 	cloudFilePartsMessage = "is one of %d multipart file parts in the definition; VoltTest Cloud takes at most %d, " +
 		"counting every step that sends a file"
 	unuploadedFileMessage = "has not been uploaded; upload the test's files before dispatching the run"
@@ -144,9 +145,10 @@ func CloudProblems(d *Definition, nodes int) []Problem {
 //
 // have holds names, never values: a reference's name is the text after
 // "env." up to its first filter "|", and a name whose entry is missing or
-// false has no value, so a nil have reports every reference. A reference
-// is reported as written, filters included, once per path. Pair it with
-// CloudProblems, which does not refuse ${env.*}.
+// false has no value, so a nil have reports every reference. Each name is
+// reported once per path as ${env.NAME}, without its filters or their
+// arguments; a name the engine refuses is reported without its text. Pair
+// it with CloudProblems, which does not refuse ${env.*}.
 //
 // It returns nil for a nil or v1 definition. The result is not capped;
 // callers that build a ValidationError bound it.
@@ -324,32 +326,56 @@ func forEachMapValue(p string, m map[string]string, fn func(path, src string)) {
 	}
 }
 
-// appendEnvRefs appends a problem at path for each distinct ${env.*}
-// reference in src whose name have does not hold, as written and in source
-// order. ${expr: ...} bodies are not scanned; after an expression
-// ScanTemplate cannot read, the rest of src is not scanned either.
+// appendEnvRefs appends a problem at path for each distinct ${env.*} name
+// in src that have does not hold, as ${env.NAME} and in source order; a
+// name the engine refuses is not echoed. ${expr: ...} bodies are not
+// scanned; after an expression ScanTemplate cannot read, the rest of src
+// is not scanned either.
 func appendEnvRefs(ps []Problem, path, src string, have map[string]bool) []Problem {
 	var seen map[string]bool
 	_ = scanTemplate(src, func(r TemplateRef) {
-		ref := src[r.Start:r.End]
-		if r.Expr || seen[ref] {
+		if r.Expr {
 			return
 		}
 		name, isEnv := strings.CutPrefix(r.Body(src), "env.")
 		if !isEnv {
 			return
 		}
+		// The name ends at the first filter, as the engine splits it. Filter
+		// arguments are literals (a default can be a secret), so never echoed.
+		name, _, _ = strings.Cut(name, "|")
+		if seen[name] {
+			return
+		}
 		if seen == nil {
 			seen = map[string]bool{}
 		}
-		seen[ref] = true
-		// The name ends at the first filter, as the engine splits it.
-		if base, _, _ := strings.Cut(name, "|"); have[base] {
+		seen[name] = true
+		if have[name] {
 			return
 		}
-		ps = append(ps, Problem{Path: path, Message: ref + missingEnvMessage})
+		msg := invalidEnvNameMessage
+		if validEnvName(name) {
+			msg = "${env." + name + "}" + missingEnvMessage
+		}
+		ps = append(ps, Problem{Path: path, Message: msg})
 	})
 	return ps
+}
+
+// validEnvName is the engine's rule for an env name: letters, digits and
+// _, non-empty. Any other name is free text, possibly a secret.
+func validEnvName(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !(c == '_' || '0' <= c && c <= '9' || 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z') {
+			return false
+		}
+	}
+	return true
 }
 
 // forEachJSONString calls fn with each string value in body, a JSON object

@@ -21,6 +21,12 @@ func missingEnv(path, ref string) definition.Problem {
 	return definition.Problem{Path: path, Message: ref + " has no value; supply it in the run's env"}
 }
 
+// invalidEnv is the problem for an ${env.*} reference at path whose name the
+// engine refuses.
+func invalidEnv(path string) definition.Problem {
+	return definition.Problem{Path: path, Message: "an ${env.*} reference has an invalid name; names use letters, digits and _"}
+}
+
 // wantMissingEnv checks MissingEnvProblems(d, have) against want, and that
 // CloudProblems reports no ${env.*} problem for the same definition.
 func wantMissingEnv(t *testing.T, data []byte, have map[string]bool, want []definition.Problem) {
@@ -62,9 +68,9 @@ func cloudProblemLines(ps []definition.Problem) string {
 }
 
 // Every ${env.*} reference with no value is reported at each path where it
-// is written: one problem per distinct reference per path, an invalid name
-// included, none for an unterminated ${env.X or for ${envA} and ${env}.
-// Headers are scanned by sorted name.
+// is written: one problem per distinct name per path, an invalid name
+// included without its text, none for an unterminated ${env.X or for
+// ${envA} and ${env}. Headers are scanned by sorted name.
 func TestMissingEnvProblems(t *testing.T) {
 	data := cloudStepsDoc(`{"base_url": "https://api.test/${env.A}"}`, `
 		{"name": "a", "request": {"method": "POST", "url": "/a/${env.A}/${uuid}", "body": "${env.B}${env.B}${env.-}${env.",
@@ -75,26 +81,77 @@ func TestMissingEnvProblems(t *testing.T) {
 		missingEnv("target.base_url", "${env.A}"),
 		missingEnv("scenarios[0].steps[0].request.url", "${env.A}"),
 		missingEnv("scenarios[0].steps[0].request.body", "${env.B}"),
-		missingEnv("scenarios[0].steps[0].request.body", "${env.-}"),
-		missingEnv("scenarios[0].steps[0].request.headers.A", "${env.A B}"),
-		missingEnv("scenarios[0].steps[0].request.headers.Z", "${env.}"),
+		invalidEnv("scenarios[0].steps[0].request.body"),
+		invalidEnv("scenarios[0].steps[0].request.headers.A"),
+		invalidEnv("scenarios[0].steps[0].request.headers.Z"),
 		missingEnv("scenarios[0].steps[1].request.url", "${env.A}"),
 	})
 }
 
-// A reference with filters is reported as written, filters and all, and a
-// filtered reference is distinct from the plain one.
+// A reference with filters is reported by its name alone, once per path
+// however many filters it is written with.
 func TestMissingEnvProblemsFilters(t *testing.T) {
 	data := cloudStepsDoc(`{"base_url": "https://api.test/${env.B|upper}"}`, `
 		{"name": "a", "request": {"method": "POST", "url": "/a?x=${env.X|nope}", "body": "${env.X|default:\"y\"}${env.X}${env.X|default:\"y\"}",
 			"headers": {"Content-Type": "text/plain", "X-U": "${env.U|upper}"}}}`)
 	wantMissingEnv(t, data, nil, []definition.Problem{
-		missingEnv("target.base_url", "${env.B|upper}"),
-		missingEnv("scenarios[0].steps[0].request.url", "${env.X|nope}"),
-		missingEnv("scenarios[0].steps[0].request.body", `${env.X|default:"y"}`),
+		missingEnv("target.base_url", "${env.B}"),
+		missingEnv("scenarios[0].steps[0].request.url", "${env.X}"),
 		missingEnv("scenarios[0].steps[0].request.body", "${env.X}"),
-		missingEnv("scenarios[0].steps[0].request.headers.X-U", "${env.U|upper}"),
+		missingEnv("scenarios[0].steps[0].request.headers.X-U", "${env.U}"),
 	})
+}
+
+// A filter argument is literal text, such as a default secret in a header
+// the backend redacts, so no problem repeats it.
+func TestMissingEnvProblemsHideFilterArguments(t *testing.T) {
+	data := cloudStepsDoc(`{"base_url": "https://api.test"}`, `
+		{"name": "a", "request": {"method": "GET", "url": "/a", "headers": {
+			"Authorization": "Bearer ${env.SENTINEL_TOKEN|default:\"SENTINEL-7f3a\"}",
+			"X-Chain": "${env.C|trim|default:\"SENTINEL-chain\"}",
+			"X-Pipe": "${env.P|default:\"a|SENTINEL-pipe\"}",
+			"X-Brace": "${env.D|default:\"SENTINEL-brace}x\"}"}}}`)
+	want := []definition.Problem{
+		missingEnv("scenarios[0].steps[0].request.headers.Authorization", "${env.SENTINEL_TOKEN}"),
+		missingEnv("scenarios[0].steps[0].request.headers.X-Brace", "${env.D}"),
+		missingEnv("scenarios[0].steps[0].request.headers.X-Chain", "${env.C}"),
+		missingEnv("scenarios[0].steps[0].request.headers.X-Pipe", "${env.P}"),
+	}
+	wantMissingEnv(t, data, nil, want)
+	for _, p := range definition.MissingEnvProblems(mustParse(t, data), nil) {
+		if s := p.String(); strings.Contains(s, "SENTINEL-") || strings.Contains(s, "default") {
+			t.Errorf("problem repeats a filter: %s", s)
+		}
+	}
+	// The name is still the lookup key.
+	wantMissingEnv(t, data, map[string]bool{"SENTINEL_TOKEN": true, "C": true, "P": true}, want[1:2])
+}
+
+// A name the engine refuses is free text, such as a shell-style default
+// holding a secret, so no problem repeats it. Each distinct one still gives
+// one problem per path, so callers counting problems see it.
+func TestMissingEnvProblemsHideInvalidNames(t *testing.T) {
+	data := cloudStepsDoc(`{"base_url": "https://api.test"}`, `
+		{"name": "a", "request": {"method": "POST", "url": "/a/${env.SENTINEL-url}", "body": "${env.SENTINEL-a}${env.SENTINEL-a}${env.SENTINEL b}${env.OK}",
+			"headers": {"Content-Type": "text/plain",
+			"Authorization": "Bearer ${env.TOKEN:-SENTINEL-x}",
+			"X-Filter": "${env.SENTINEL.x|default:\"SENTINEL-d\"}"}}}`)
+	rp := "scenarios[0].steps[0].request"
+	want := []definition.Problem{
+		invalidEnv(rp + ".url"),
+		invalidEnv(rp + ".body"),
+		invalidEnv(rp + ".body"),
+		missingEnv(rp+".body", "${env.OK}"),
+		invalidEnv(rp + ".headers.Authorization"),
+		invalidEnv(rp + ".headers.X-Filter"),
+	}
+	wantMissingEnv(t, data, nil, want)
+	for _, p := range definition.MissingEnvProblems(mustParse(t, data), nil) {
+		if s := p.String(); strings.Contains(s, "SENTINEL") {
+			t.Errorf("problem repeats an invalid name: %s", s)
+		}
+	}
+	wantMissingEnv(t, data, map[string]bool{"OK": true}, append(want[:3:3], want[4:]...))
 }
 
 // In a typed body each body_json string value and each fields value is
@@ -110,7 +167,7 @@ func TestMissingEnvProblemsTypedBodies(t *testing.T) {
 			"body_json": ["${env.A}", 1, true, null, {"x": ["${env.B}", "${env.B}"]}, ["${env.C}"]]}}`)
 	wantMissingEnv(t, data, nil, []definition.Problem{
 		missingEnv("scenarios[0].steps[0].request.body_json.t", "${env.TOKEN}"),
-		missingEnv(`scenarios[0].steps[0].request.body_json.n["${env.KEY}"]`, "${env.TOKEN|upper}"),
+		missingEnv(`scenarios[0].steps[0].request.body_json.n["${env.KEY}"]`, "${env.TOKEN}"),
 		missingEnv("scenarios[0].steps[0].request.body_json.u", "${env.ESC}"),
 		missingEnv(`scenarios[0].steps[1].request.fields["a b"]`, "${env.FORM}"),
 		missingEnv("scenarios[0].steps[1].request.fields.plain", "${env.FORM}"),
@@ -404,7 +461,7 @@ func TestMissingEnvProblemsHave(t *testing.T) {
 	all := []definition.Problem{
 		missingEnv("target.base_url", "${env.A}"),
 		missingEnv(rp+".url", "${env.B}"),
-		missingEnv(rp+".body", "${env.B|upper}"),
+		missingEnv(rp+".body", "${env.B}"),
 		missingEnv(rp+".body", "${env.C}"),
 	}
 	for _, tc := range []struct {
