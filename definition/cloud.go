@@ -19,6 +19,10 @@ const (
 	unuploadedFileMessage = "has not been uploaded; upload the test's files before dispatching the run"
 	missingFileMessage    = "has no uploaded file; upload it before the run"
 	clientFileURLMessage  = "is set by VoltTest when a run is dispatched; remove it from the definition"
+
+	cloudNonPublicHostMessage = "must not name a local or private network address (localhost, loopback, " +
+		"private or link-local, including the cloud metadata address) on VoltTest Cloud, where it would " +
+		"reach the load node or its network; use a public address, or run this test headless"
 )
 
 // Limits on the files a VoltTest Cloud run can carry. They are part of the
@@ -48,7 +52,12 @@ const (
 //     receive inline content;
 //   - the files entry that brings the definition over MaxCloudFileParts
 //     file parts, once, after the per-step refusals;
-//   - each run_once and each teardown scenario.
+//   - each run_once and each teardown scenario;
+//   - a target.base_url, target.url or absolute step URL whose literal
+//     host is local or private: empty, localhost, loopback, unspecified,
+//     private or link-local (the cloud metadata address included). A host
+//     holding a ${...} reference is not read, non-ASCII characters are
+//     not mapped to ASCII as net/http does, and the URL is never repeated.
 //
 // ${env.*} references are not refused here: a cloud run supplies their
 // values. MissingEnvProblems reports the ones it has no value for, so
@@ -118,7 +127,7 @@ func CloudProblems(d *Definition, nodes int) []Problem {
 			ps = append(ps, Problem{Path: sp + ".teardown", Message: "teardown" + cloudSetupMessage})
 		}
 	}
-	return ps
+	return append(ps, nonPublicHostProblems(d)...)
 }
 
 // MissingEnvProblems reports each distinct ${env.*} reference of a parsed

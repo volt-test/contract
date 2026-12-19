@@ -3,6 +3,7 @@ package definition_test
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/volt-test/contract/definition"
@@ -107,6 +108,33 @@ func FuzzParseThinkTime(f *testing.F) {
 		}
 		if min < 0 || min > max {
 			t.Fatalf("ParseThinkTime(%q) = %v, %v", s, min, max)
+		}
+	})
+}
+
+// FuzzNonPublicHostParity checks that urlHosts never panics and, for a URL
+// without ${...} that net/http reads as http(s) with a host it can dial,
+// that it classifies the host net/http reads the same way.
+func FuzzNonPublicHostParity(f *testing.F) {
+	for _, u := range nonPublicHostRefused {
+		f.Add(u)
+	}
+	for _, u := range nonPublicHostAccepted {
+		f.Add(u)
+	}
+	f.Fuzz(func(t *testing.T, u string) {
+		hs := definition.URLHostsForTest(u)
+		got := anyNonPublic(hs)
+		if strings.Contains(u, "${") {
+			return
+		}
+		pu, err := requestURL(u)
+		if err != nil || (pu.Scheme != "http" && pu.Scheme != "https") || pu.Host == "" || !dialableHost(pu.Hostname()) {
+			return
+		}
+		if want := definition.IsNonPublicHostForTest(pu.Hostname()); got != want {
+			t.Errorf("%q: urlHosts = %q (non-public %v); net/http reads %q (non-public %v)",
+				u, hs, got, pu.Hostname(), want)
 		}
 	})
 }
