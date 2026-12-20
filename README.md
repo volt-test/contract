@@ -212,10 +212,10 @@ The schema is necessary, not sufficient: every definition `Parse` accepts
 as v2 passes the schema, but `Parse` is stricter. It also checks
 durations, URL forms, unique names, parts of the load model, threshold
 expressions and their scopes (the schema only requires a non-empty string),
-and the check rules the schema cannot express: one operator per check and
-only the operators its type takes, selectors, the value kind per type,
-regular expressions, comparisons, `between` order and unique check
-labels. For the HTTP and TLS options it also checks the rules that span
+and the check rules the schema cannot express: one operator per check,
+blank (white-space) selectors, `assert`'s `name` and `expr`, regular
+expressions, comparisons, `between` order and unique check labels. For
+the HTTP and TLS options it also checks the rules that span
 keys or levels (a step's `max_redirects` against the `follow_redirects`
 in effect for it, `client_cert` and `client_key` together), the PEM
 contents of `client_cert`, `client_key` and `ca_cert`, and blank or
@@ -409,6 +409,10 @@ optional `name` and `on_fail`.
 | `url` | none | `equals`, `contains`, `matches` | a string |
 | `cookie` | the cookie name | `exists` | |
 | `assert` | none | `expr` (see [Dynamic steps](#dynamic-steps)) | |
+
+The schema publishes this table in `$defs.Check.allOf`: one `if`/`then`
+branch per type gives the operators it refuses, the selector, string-only
+values and the `on_fail` default.
 
 - `in` and `not_in` are lists of status codes; `between` is `[low, high]`,
   both included, with `low <= high`. Codes run from 100 to 599.

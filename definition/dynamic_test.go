@@ -262,7 +262,7 @@ func TestDynamicRules(t *testing.T) {
 				sp + ".checks[0].selector: does not apply to type assert",
 				sp + ".checks[0].in: does not apply to type assert (use expr)",
 				sp + ".checks[1].expr: does not apply to type status (use in, not_in or between)",
-			}, looser: true},
+			}},
 		{name: "repeat without until or max", doc: dynDoc(`{"name":"b",` + get + `,"repeat":{"until":"","max":0}}`),
 			want: []string{sp + ".repeat.until: is required", sp + ".repeat.max: is required (1 to 1000)"}},
 		{name: "repeat max below 1", doc: dynDoc(`{"name":"b",` + get + `,"repeat":{"until":"x","max":-1}}`),
