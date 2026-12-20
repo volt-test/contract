@@ -94,9 +94,9 @@
 // the schema (download URLs aside), but Parse is stricter. It also
 // checks durations, URL forms, unique names, parts of the load model,
 // threshold expressions and their scopes, and the check rules the schema
-// cannot express: one operator per check and only those its type takes,
-// selectors, the value kind per type, regular expressions, comparisons,
-// between order and unique check labels. For the HTTP and TLS options it
+// cannot express: one operator per check, blank (white-space) selectors,
+// assert's name and expr, regular expressions, comparisons, between order
+// and unique check labels. For the HTTP and TLS options it
 // also checks a step's max_redirects against the follow_redirects in
 // effect for it, that client_cert and client_key come together, the PEM
 // contents of client_cert, client_key and ca_cert, and blank or

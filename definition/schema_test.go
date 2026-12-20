@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -116,6 +117,7 @@ func generateSchema(t *testing.T) []byte {
 		{Required: []string{"data_content"}},
 	}
 	checkSchemaRules(t, s)
+	checkTypeRules(t, s)
 	setupTeardownRules(t, s)
 	oncePerVURules(t, s)
 	ownLoadRules(t, s)
@@ -362,9 +364,10 @@ func cookieVarRules(t *testing.T, s *jsonschema.Schema) {
 // checkSchemaRules adds the check, required-extractor and expected_statuses rules
 // that a JSON Schema can state. Every optional key reads its zero value
 // ("" or []) as absent, so no optional key gets a pattern, minLength or
-// minItems, and enums also accept "". The rules Parse alone applies (one
-// operator per check, which operators and selectors a type takes, value
-// kinds, regular expressions, comparisons, unique labels) are listed in
+// minItems, and enums also accept "". checkTypeRules adds the rules per
+// check type. The rules Parse alone applies (one operator per check,
+// blank selectors, assert's name and expr, regular expressions,
+// comparisons, between order, unique labels) are listed in
 // knownSchemaLooser.
 func checkSchemaRules(t *testing.T, s *jsonschema.Schema) {
 	t.Helper()
@@ -434,6 +437,116 @@ func checkSchemaRules(t *testing.T, s *jsonschema.Schema) {
 	// Parse's alone; see knownSchemaLooser.
 	optionalEnum(prop(s.Definitions["HTTPOptions"], "version"), definition.HTTPVersionsForTest)
 	optionalEnum(prop(s.Definitions["TLSOptions"], "min_version"), definition.TLSVersionsForTest)
+}
+
+// checkOperatorKeys returns the Check properties that are operators, in
+// property order.
+func checkOperatorKeys(check *jsonschema.Schema) []string {
+	var keys []string
+	for p := check.Properties.Oldest(); p != nil; p = p.Next() {
+		switch p.Key {
+		case "name", "type", "selector", "on_fail":
+		default:
+			keys = append(keys, p.Key)
+		}
+	}
+	return keys
+}
+
+// checkTypeRules adds to $defs.Check one if/then branch per check type,
+// generated from Parse's check rules: the operators the type does not
+// take, its selector (described by its phrase), string-only equals and
+// contains, a non-empty contains and the on_fail default. A refused
+// operator still takes the zero value that Parse reads as absent ([] or
+// ""); a scalar or flag is set at any value. It reads the base property
+// schemas that checkSchemaRules sets.
+func checkTypeRules(t *testing.T, s *jsonschema.Schema) {
+	t.Helper()
+	check := s.Definitions["Check"]
+	rules := definition.CheckRulesForTest()
+	types := definition.CheckTypesForTest
+	if len(rules) != len(types) {
+		t.Fatalf("check rules cover %d types, Parse lists %d", len(rules), len(types))
+	}
+	for _, name := range types {
+		if _, ok := rules[definition.CheckType(name)]; !ok {
+			t.Fatalf("no check rule for type %s", name)
+		}
+	}
+
+	opKeys := checkOperatorKeys(check)
+	used := map[string]bool{}
+	for ct, r := range rules {
+		for _, op := range r.Ops {
+			if !slices.Contains(opKeys, op) {
+				t.Fatalf("check type %s takes %s, which is not an operator property", ct, op)
+			}
+			used[op] = true
+		}
+		switch {
+		case r.NoEmptyContains && !r.StringValue:
+			t.Fatalf("check type %s refuses an empty contains without string values", ct)
+		case r.NoEmptyContains && !slices.Contains(r.Ops, "contains"):
+			t.Fatalf("check type %s refuses an empty contains but takes no contains", ct)
+		case r.StringValue && !slices.Contains(r.Ops, "equals") && !slices.Contains(r.Ops, "contains"):
+			t.Fatalf("check type %s wants string values but takes neither equals nor contains", ct)
+		}
+	}
+	for _, k := range opKeys {
+		if !used[k] {
+			t.Fatalf("operator %s is taken by no check type", k)
+		}
+	}
+
+	zero, one := uint64(0), uint64(1)
+	scalar := []*jsonschema.Schema{{Type: "string"}, {Type: "number"}, {Type: "boolean"}}
+	// forbidden returns the schema that refuses operator k when set.
+	forbidden := func(k string) *jsonschema.Schema {
+		p, _ := check.Properties.Get(k)
+		switch {
+		case p.Type == "array":
+			return &jsonschema.Schema{MaxItems: &zero}
+		case p.Type == "boolean" && p.Const == true:
+			return jsonschema.FalseSchema
+		case p.Type == "string":
+			return &jsonschema.Schema{MaxLength: &zero}
+		case p.Type == "" && reflect.DeepEqual(p.AnyOf, scalar):
+			return jsonschema.FalseSchema
+		}
+		t.Fatalf("no forbidden form for check operator %s", k)
+		return nil
+	}
+
+	for _, name := range types {
+		ct := definition.CheckType(name)
+		r := rules[ct]
+		then := &jsonschema.Schema{Properties: jsonschema.NewProperties()}
+		if r.Selector != "" {
+			then.Properties.Set("selector", &jsonschema.Schema{MinLength: &one, Description: r.Selector})
+			then.Required = []string{"selector"}
+		} else {
+			then.Properties.Set("selector", &jsonschema.Schema{MaxLength: &zero})
+		}
+		for _, k := range opKeys {
+			switch {
+			case !slices.Contains(r.Ops, k):
+				then.Properties.Set(k, forbidden(k))
+			case r.StringValue && (k == "equals" || k == "contains"):
+				str := &jsonschema.Schema{Type: "string"}
+				if k == "contains" && r.NoEmptyContains {
+					str.MinLength = &one
+				}
+				then.Properties.Set(k, str)
+			}
+		}
+		then.Properties.Set("on_fail", &jsonschema.Schema{Default: string(definition.Check{Type: ct}.FailMode())})
+		is := jsonschema.NewProperties()
+		is.Set("type", &jsonschema.Schema{Const: name})
+		check.AllOf = append(check.AllOf, &jsonschema.Schema{
+			If:   &jsonschema.Schema{Properties: is, Required: []string{"type"}},
+			Then: then,
+		})
+	}
 }
 
 // setupTeardownRules adds the run_once and teardown rules a JSON Schema can
@@ -717,12 +830,7 @@ var knownSchemaLooser = map[string]string{
 
 	"structure_check_no_operator.json":                "exactly one operator per check, counting only non-empty keys",
 	"structure_check_two_operators.json":              "exactly one operator per check, counting only non-empty keys",
-	"structure_check_wrong_operator.json":             "the schema does not know which operators a check type takes",
-	"structure_check_missing_selector.json":           "the schema does not know which check types need a selector",
-	"structure_check_blank_selector.json":             "the schema does not know which check types need a selector",
-	"structure_check_selector_not_applicable.json":    "the schema does not know which check types take no selector",
-	"structure_check_header_number_equals.json":       "equals and contains take any scalar in the schema; the kind depends on the check type",
-	"structure_check_empty_contains.json":             "an empty contains is valid for json; the schema does not know the check type",
+	"structure_check_blank_selector.json":             "the schema refuses only an empty selector; Parse also trims white space",
 	"structure_check_bad_regex.json":                  "regular expressions are plain strings in the schema",
 	"structure_check_bad_comparison.json":             "count, size and duration comparisons are plain strings in the schema",
 	"structure_check_between_reversed.json":           "between [low, high] needs low <= high",
@@ -795,7 +903,7 @@ var knownSchemaLooser = map[string]string{
 	"structure_dynamic_expr_unterminated.json":    "templates are plain strings in the schema; where a ${expr: ...} ends is Parse's rule",
 	"structure_dynamic_expr_empty.json":           "templates are plain strings in the schema; where a ${expr: ...} ends is Parse's rule",
 	"structure_dynamic_group_duplicate_name.json": "names must be unique, counting step groups and the steps inside them",
-	"structure_dynamic_assert_no_expr.json":       "the schema does not know which keys a check type requires",
+	"structure_dynamic_assert_no_expr.json":       "assert's required expr is Parse's rule",
 	"structure_dynamic_discard_body_assert.json":  "which checks and extractors read the body is Parse's rule",
 	"structure_dynamic_group_discard_body.json":   "which checks and extractors read the body is Parse's rule",
 }
@@ -1357,6 +1465,25 @@ func checkShape(t *testing.T, props, defs map[string]any) {
 	wantBetween := []any{map[string]any{"maxItems": 0.0}, map[string]any{"minItems": 2.0, "maxItems": 2.0}}
 	if got := obj(cp["between"])["anyOf"]; !reflect.DeepEqual(got, wantBetween) {
 		t.Errorf("between anyOf = %v, want %v", got, wantBetween)
+	}
+	// One if/then branch per check type, in Parse's order, picked by type;
+	// TestCheckRulesPublished reads the then parts.
+	branches, _ := check["allOf"].([]any)
+	if len(branches) != len(definition.CheckTypesForTest) {
+		t.Fatalf("check allOf has %d branches, want one per type (%d)", len(branches), len(definition.CheckTypesForTest))
+	}
+	for i, name := range definition.CheckTypesForTest {
+		want := map[string]any{
+			"properties": map[string]any{"type": map[string]any{"const": name}},
+			"required":   []any{"type"},
+		}
+		b := obj(branches[i])
+		if !reflect.DeepEqual(b["if"], want) {
+			t.Errorf("check allOf[%d].if = %v, want %v", i, b["if"], want)
+		}
+		if len(b) != 2 || b["then"] == nil {
+			t.Errorf("check allOf[%d] = %v, want only if and then", i, b)
+		}
 	}
 
 	extract := obj(defs["Extract"])
