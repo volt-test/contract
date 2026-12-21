@@ -19,6 +19,7 @@ var (
 	MinEngineReleaseForTest = minEngineRelease
 	URLHostsForTest         = urlHosts
 	IsNonPublicHostForTest  = isNonPublicHost
+	ComparisonKindsForTest  = comparisonKinds
 )
 
 // MaxKeptForTest is how many problems or paths an error keeps, and

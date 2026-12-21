@@ -1,0 +1,353 @@
+[
+  {
+    "kind": "duration",
+    "text": "< 500ms",
+    "ok": true,
+    "operator": "<",
+    "number": "500",
+    "unit": "ms",
+    "message": ""
+  },
+  {
+    "kind": "duration",
+    "text": "<500MS",
+    "ok": true,
+    "operator": "<",
+    "number": "500",
+    "unit": "ms",
+    "message": ""
+  },
+  {
+    "kind": "duration",
+    "text": "< 0.5s",
+    "ok": true,
+    "operator": "<",
+    "number": "0.5",
+    "unit": "s",
+    "message": ""
+  },
+  {
+    "kind": "duration",
+    "text": "< 500us",
+    "ok": true,
+    "operator": "<",
+    "number": "500",
+    "unit": "us",
+    "message": ""
+  },
+  {
+    "kind": "duration",
+    "text": "< 500µs",
+    "ok": true,
+    "operator": "<",
+    "number": "500",
+    "unit": "us",
+    "message": ""
+  },
+  {
+    "kind": "duration",
+    "text": "< 500μs",
+    "ok": true,
+    "operator": "<",
+    "number": "500",
+    "unit": "us",
+    "message": ""
+  },
+  {
+    "kind": "duration",
+    "text": "  <=  1s  ",
+    "ok": true,
+    "operator": "<=",
+    "number": "1",
+    "unit": "s",
+    "message": ""
+  },
+  {
+    "kind": "duration",
+    "text": "== 2m",
+    "ok": true,
+    "operator": "==",
+    "number": "2",
+    "unit": "m",
+    "message": ""
+  },
+  {
+    "kind": "duration",
+    "text": "< 500",
+    "ok": false,
+    "operator": "",
+    "number": "",
+    "unit": "",
+    "message": "invalid comparison \"< 500\": the value is a duration and needs a unit (us, ms, s or m); did you mean \"500ms\"? (at offset 2)"
+  },
+  {
+    "kind": "duration",
+    "text": "< ms",
+    "ok": false,
+    "operator": "",
+    "number": "",
+    "unit": "",
+    "message": "invalid comparison \"< ms\": expected a number after \"<\", got \"m\" (at offset 2)"
+  },
+  {
+    "kind": "duration",
+    "text": "<",
+    "ok": false,
+    "operator": "",
+    "number": "",
+    "unit": "",
+    "message": "invalid comparison \"<\": missing value after \"<\" (at offset 1)"
+  },
+  {
+    "kind": "duration",
+    "text": "500ms",
+    "ok": false,
+    "operator": "",
+    "number": "",
+    "unit": "",
+    "message": "invalid comparison \"500ms\": expected an operator (<, <=, >, >= or ==), got \"5\" (at offset 0)"
+  },
+  {
+    "kind": "duration",
+    "text": "!= 5ms",
+    "ok": false,
+    "operator": "",
+    "number": "",
+    "unit": "",
+    "message": "invalid comparison \"!= 5ms\": \"!=\" is not supported; use <, <=, >, >= or == (at offset 0)"
+  },
+  {
+    "kind": "duration",
+    "text": "= 5ms",
+    "ok": false,
+    "operator": "",
+    "number": "",
+    "unit": "",
+    "message": "invalid comparison \"= 5ms\": use \"==\" to compare for equality, not \"=\" (at offset 0)"
+  },
+  {
+    "kind": "duration",
+    "text": "< 500 ms",
+    "ok": false,
+    "operator": "",
+    "number": "",
+    "unit": "",
+    "message": "invalid comparison \"< 500 ms\": remove the space between the number and its unit (at offset 5)"
+  },
+  {
+    "kind": "duration",
+    "text": "< .5s",
+    "ok": false,
+    "operator": "",
+    "number": "",
+    "unit": "",
+    "message": "invalid comparison \"< .5s\": write a digit before the decimal point, e.g. \"0.5\" (at offset 2)"
+  },
+  {
+    "kind": "duration",
+    "text": "< 5.s",
+    "ok": false,
+    "operator": "",
+    "number": "",
+    "unit": "",
+    "message": "invalid comparison \"< 5.s\": a decimal point must be followed by digits (at offset 3)"
+  },
+  {
+    "kind": "duration",
+    "text": "< -5ms",
+    "ok": false,
+    "operator": "",
+    "number": "",
+    "unit": "",
+    "message": "invalid comparison \"< -5ms\": the value must not be negative (at offset 2)"
+  },
+  {
+    "kind": "duration",
+    "text": "< +5ms",
+    "ok": false,
+    "operator": "",
+    "number": "",
+    "unit": "",
+    "message": "invalid comparison \"< +5ms\": remove the \"+\" sign; values are never negative (at offset 2)"
+  },
+  {
+    "kind": "duration",
+    "text": "< 5e3ms",
+    "ok": false,
+    "operator": "",
+    "number": "",
+    "unit": "",
+    "message": "invalid comparison \"< 5e3ms\": exponents are not supported; write the number out in full (at offset 3)"
+  },
+  {
+    "kind": "duration",
+    "text": "< 5ns",
+    "ok": false,
+    "operator": "",
+    "number": "",
+    "unit": "",
+    "message": "invalid comparison \"< 5ns\": \"ns\" is not supported; the smallest unit is us (microseconds) (at offset 3)"
+  },
+  {
+    "kind": "duration",
+    "text": "< 5 parsecs",
+    "ok": false,
+    "operator": "",
+    "number": "",
+    "unit": "",
+    "message": "invalid comparison \"< 5 parsecs\": remove the space between the number and its unit (at offset 3)"
+  },
+  {
+    "kind": "duration",
+    "text": "< 5Μs",
+    "ok": false,
+    "operator": "",
+    "number": "",
+    "unit": "",
+    "message": "invalid comparison \"< 5Μs\": \"Μs\" starts with the Greek capital letter Mu, not an ASCII M; write \"us\" (or \"µs\") for microseconds, or \"ms\" for milliseconds (at offset 3)"
+  },
+  {
+    "kind": "duration",
+    "text": "p95 < 500ms",
+    "ok": false,
+    "operator": "",
+    "number": "",
+    "unit": "",
+    "message": "invalid comparison \"p95 < 500ms\": expected an operator (<, <=, >, >= or ==), got \"p\" (at offset 0)"
+  },
+  {
+    "kind": "duration",
+    "text": "fast",
+    "ok": false,
+    "operator": "",
+    "number": "",
+    "unit": "",
+    "message": "invalid comparison \"fast\": expected an operator (<, <=, >, >= or ==), got \"f\" (at offset 0)"
+  },
+  {
+    "kind": "size",
+    "text": "< 50kb",
+    "ok": true,
+    "operator": "<",
+    "number": "50",
+    "unit": "kb",
+    "message": ""
+  },
+  {
+    "kind": "size",
+    "text": "< 50KiB",
+    "ok": true,
+    "operator": "<",
+    "number": "50",
+    "unit": "kib",
+    "message": ""
+  },
+  {
+    "kind": "size",
+    "text": "> 0",
+    "ok": true,
+    "operator": ">",
+    "number": "0",
+    "unit": "",
+    "message": ""
+  },
+  {
+    "kind": "size",
+    "text": "< 1.5kb",
+    "ok": true,
+    "operator": "<",
+    "number": "1.5",
+    "unit": "kb",
+    "message": ""
+  },
+  {
+    "kind": "size",
+    "text": "< 1.5b",
+    "ok": false,
+    "operator": "",
+    "number": "",
+    "unit": "",
+    "message": "invalid comparison \"< 1.5b\": the value is a size; use a whole number of bytes (at offset 2)"
+  },
+  {
+    "kind": "size",
+    "text": "< 5Kb",
+    "ok": false,
+    "operator": "",
+    "number": "",
+    "unit": "",
+    "message": "invalid comparison \"< 5Kb\": the value is a size; use b, kb, mb, gb, kib, mib or gib (or a plain number of bytes), not \"Kb\" (at offset 3)"
+  },
+  {
+    "kind": "size",
+    "text": "< 5tb",
+    "ok": false,
+    "operator": "",
+    "number": "",
+    "unit": "",
+    "message": "invalid comparison \"< 5tb\": the value is a size; use b, kb, mb, gb, kib, mib or gib (or a plain number of bytes), not \"tb\" (at offset 3)"
+  },
+  {
+    "kind": "size",
+    "text": "< kb",
+    "ok": false,
+    "operator": "",
+    "number": "",
+    "unit": "",
+    "message": "invalid comparison \"< kb\": expected a number after \"<\", got \"k\" (at offset 2)"
+  },
+  {
+    "kind": "count",
+    "text": "> 0",
+    "ok": true,
+    "operator": ">",
+    "number": "0",
+    "unit": "",
+    "message": ""
+  },
+  {
+    "kind": "count",
+    "text": ">0",
+    "ok": true,
+    "operator": ">",
+    "number": "0",
+    "unit": "",
+    "message": ""
+  },
+  {
+    "kind": "count",
+    "text": ">= 10",
+    "ok": true,
+    "operator": ">=",
+    "number": "10",
+    "unit": "",
+    "message": ""
+  },
+  {
+    "kind": "count",
+    "text": "> 1.5",
+    "ok": false,
+    "operator": "",
+    "number": "",
+    "unit": "",
+    "message": "invalid comparison \"> 1.5\": the value is a count; use a whole number (at offset 2)"
+  },
+  {
+    "kind": "count",
+    "text": "> 5items",
+    "ok": false,
+    "operator": "",
+    "number": "",
+    "unit": "",
+    "message": "invalid comparison \"> 5items\": the value is a count; write a plain number such as 100, without \"items\" (at offset 3)"
+  },
+  {
+    "kind": "count",
+    "text": ">",
+    "ok": false,
+    "operator": "",
+    "number": "",
+    "unit": "",
+    "message": "invalid comparison \">\": missing value after \">\" (at offset 1)"
+  }
+]

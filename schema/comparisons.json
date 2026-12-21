@@ -1,0 +1,315 @@
+{
+  "operators": [
+    "<",
+    "<=",
+    ">",
+    ">=",
+    "=="
+  ],
+  "kinds": {
+    "duration": {
+      "units": [
+        {
+          "name": "us",
+          "spellings": [
+            "us",
+            "µs",
+            "μs"
+          ]
+        },
+        {
+          "name": "ms",
+          "spellings": [
+            "ms"
+          ]
+        },
+        {
+          "name": "s",
+          "spellings": [
+            "s"
+          ]
+        },
+        {
+          "name": "m",
+          "spellings": [
+            "m"
+          ]
+        }
+      ],
+      "unit_required": true,
+      "whole": false
+    },
+    "size": {
+      "units": [
+        {
+          "name": "b",
+          "spellings": [
+            "b"
+          ]
+        },
+        {
+          "name": "kb",
+          "spellings": [
+            "kb"
+          ]
+        },
+        {
+          "name": "mb",
+          "spellings": [
+            "mb"
+          ]
+        },
+        {
+          "name": "gb",
+          "spellings": [
+            "gb"
+          ]
+        },
+        {
+          "name": "kib",
+          "spellings": [
+            "kib"
+          ]
+        },
+        {
+          "name": "mib",
+          "spellings": [
+            "mib"
+          ]
+        },
+        {
+          "name": "gib",
+          "spellings": [
+            "gib"
+          ]
+        }
+      ],
+      "unit_required": false,
+      "whole": false
+    },
+    "count": {
+      "units": [],
+      "unit_required": false,
+      "whole": true
+    },
+    "rate": {
+      "units": [
+        {
+          "name": "%",
+          "spellings": [
+            "%"
+          ]
+        }
+      ],
+      "unit_required": true,
+      "whole": false
+    },
+    "throughput": {
+      "units": [],
+      "unit_required": false,
+      "whole": false
+    }
+  },
+  "comparisons": {
+    "count": "count",
+    "duration": "duration",
+    "size": "size"
+  },
+  "metrics": [
+    {
+      "name": "avg",
+      "kind": "duration",
+      "step": true
+    },
+    {
+      "name": "bytes_received",
+      "kind": "size",
+      "step": true
+    },
+    {
+      "name": "bytes_sent",
+      "kind": "size",
+      "step": true
+    },
+    {
+      "name": "check_rate",
+      "kind": "rate",
+      "step": true
+    },
+    {
+      "name": "dropped_iterations",
+      "kind": "count",
+      "step": false
+    },
+    {
+      "name": "error_rate",
+      "kind": "rate",
+      "step": true
+    },
+    {
+      "name": "failed",
+      "kind": "count",
+      "step": true
+    },
+    {
+      "name": "interrupted_iterations",
+      "kind": "count",
+      "step": false
+    },
+    {
+      "name": "iteration_duration",
+      "kind": "duration",
+      "step": false
+    },
+    {
+      "name": "iteration_duration_avg",
+      "kind": "duration",
+      "step": false
+    },
+    {
+      "name": "iteration_duration_max",
+      "kind": "duration",
+      "step": false
+    },
+    {
+      "name": "iteration_duration_min",
+      "kind": "duration",
+      "step": false
+    },
+    {
+      "name": "iteration_duration_p50",
+      "kind": "duration",
+      "step": false
+    },
+    {
+      "name": "iteration_duration_p75",
+      "kind": "duration",
+      "step": false
+    },
+    {
+      "name": "iteration_duration_p90",
+      "kind": "duration",
+      "step": false
+    },
+    {
+      "name": "iteration_duration_p95",
+      "kind": "duration",
+      "step": false
+    },
+    {
+      "name": "iteration_duration_p99",
+      "kind": "duration",
+      "step": false
+    },
+    {
+      "name": "iteration_duration_p99.9",
+      "kind": "duration",
+      "step": false
+    },
+    {
+      "name": "iterations",
+      "kind": "count",
+      "step": false
+    },
+    {
+      "name": "max",
+      "kind": "duration",
+      "step": true
+    },
+    {
+      "name": "min",
+      "kind": "duration",
+      "step": true
+    },
+    {
+      "name": "p50",
+      "kind": "duration",
+      "step": true
+    },
+    {
+      "name": "p75",
+      "kind": "duration",
+      "step": true
+    },
+    {
+      "name": "p90",
+      "kind": "duration",
+      "step": true
+    },
+    {
+      "name": "p95",
+      "kind": "duration",
+      "step": true
+    },
+    {
+      "name": "p99",
+      "kind": "duration",
+      "step": true
+    },
+    {
+      "name": "p99.9",
+      "kind": "duration",
+      "step": true
+    },
+    {
+      "name": "requests",
+      "kind": "count",
+      "step": true
+    },
+    {
+      "name": "rps",
+      "kind": "throughput",
+      "step": true
+    },
+    {
+      "name": "ttfb",
+      "kind": "duration",
+      "step": true
+    },
+    {
+      "name": "ttfb_avg",
+      "kind": "duration",
+      "step": true
+    },
+    {
+      "name": "ttfb_max",
+      "kind": "duration",
+      "step": true
+    },
+    {
+      "name": "ttfb_min",
+      "kind": "duration",
+      "step": true
+    },
+    {
+      "name": "ttfb_p50",
+      "kind": "duration",
+      "step": true
+    },
+    {
+      "name": "ttfb_p75",
+      "kind": "duration",
+      "step": true
+    },
+    {
+      "name": "ttfb_p90",
+      "kind": "duration",
+      "step": true
+    },
+    {
+      "name": "ttfb_p95",
+      "kind": "duration",
+      "step": true
+    },
+    {
+      "name": "ttfb_p99",
+      "kind": "duration",
+      "step": true
+    },
+    {
+      "name": "ttfb_p99.9",
+      "kind": "duration",
+      "step": true
+    }
+  ]
+}

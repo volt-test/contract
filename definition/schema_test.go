@@ -19,7 +19,7 @@ import (
 	"github.com/volt-test/contract/definition"
 )
 
-var update = flag.Bool("update", false, "regenerate schema/test-definition.schema.json")
+var update = flag.Bool("update", false, "regenerate the generated files under schema/ and testdata/")
 
 const (
 	schemaPath = "../schema/test-definition.schema.json"
