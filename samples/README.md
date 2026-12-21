@@ -28,6 +28,8 @@ VOLTTEST_SCHEMA_PREVIEW=2.0 volt-test --output json --progress jsonl \
 - The engine build reports `engine_version` 1.2.2. It was made before the
   public preview, and the samples will be recorded again with a preview
   build.
+- The samples were recorded at `protocol_version` 2. Their fields are
+  unchanged at 3, which only adds the cloud modes.
 - The runs were made without `--include-histograms`, so no sample has
   `hdr_data`.
 - Only the progress stream of the aborted run is kept. Text the engine
