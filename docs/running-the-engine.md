@@ -295,7 +295,7 @@ caller only starts the engine and reads what it writes.
 | `--cloud --detach` | the definition | a [receipt](#submitting-a-run) | 0, 2 or 130 (see [Submitting a run](#submitting-a-run)) |
 | `--cloud --attach RUN_ID [--cloud-timeout D]` | the same definition | the result document | from the run (see [Status mapping](#status-mapping)) |
 | `--cloud` | the definition | the result document | from the run |
-| `--cloud-status RUN_ID` | not read | a [status line](#reading-a-runs-status) | 0, or 2 on an error |
+| `--cloud-status RUN_ID` | not read | a [status line](#reading-a-runs-status) | 0, 2 or 130 (see [Reading a run's status](#reading-a-runs-status)) |
 
 - `--detach` and `--attach` need `--cloud`. `--cloud` alone submits the
   test and then waits for the run, in one process.
@@ -305,9 +305,10 @@ caller only starts the engine and reads what it writes.
   default is `30m`. It needs `--cloud` and cannot be used with
   `--detach`.
 - The cloud modes always write JSON on stdout. With `--cloud --detach`,
-  `--output text`, `--include-histograms` and `--output-file` are usage
-  errors. With `--attach` or `--cloud` alone, `--output json` is
-  accepted, and `--output-file` needs it, as on a local run.
+  `--output text`, `--include-histograms`, `--output-file` and
+  `--progress-file` are usage errors. With `--attach` or `--cloud`
+  alone, `--output json` is accepted, and `--output-file` needs it, as
+  on a local run.
 - `--cloud-status` cannot be used with `--cloud` or with any output or
   progress flag.
 
@@ -321,7 +322,7 @@ Nothing secret goes on the command line. The engine reads:
 | Variable | Use |
 |---|---|
 | `VOLTTEST_API_KEY` | The API key, for every cloud mode. It must start with `vt_`. There is no flag for it. |
-| `VOLTTEST_CLOUD_BASE_URL` | Optional. Replaces the default host of the VoltTest Cloud API. It must use `https`, unless its host is `localhost`, `127.0.0.1` or `::1`, and must not hold a user name or password. |
+| `VOLTTEST_CLOUD_BASE_URL` | Optional. Replaces the default host of the VoltTest Cloud API. It must use `https`, unless its host is `localhost`, `127.0.0.1` or `::1`, and must not hold a user name, a password, a query or a fragment. |
 | `VOLT_TEST_ENV_<NAME>` | The value of `${env.NAME}`, as on a local run. |
 
 A missing or malformed key or base URL is a config error, and the engine
@@ -376,7 +377,9 @@ nothing:
    is not empty and is at most `MaxCloudFileBytes` (5 MiB), and the
    distinct files together are at most `MaxCloudFilesTotalBytes`
    (20 MiB);
-6. every scenario's data file (`data_config.data_source`) can be read.
+6. every scenario's data file (`data_config.data_source`) can be read. A
+   scenario that also sets `data_content` is sent as it is, and its file
+   is not read.
 
 Paths resolve against the engine's working directory, as on a local
 run. The data files are sent with the test, and the multipart files are
@@ -407,7 +410,7 @@ and then:
 4. writes a receipt on stdout and exits 0:
 
 ```json
-{"run_id":"7f3c2a9e-4b1d-4e8a-9c2f-1a2b3c4d5e6f","test_id":"0c9e8d7f-6a5b-4c3d-8e2f-9a8b7c6d5e4f","status":"pending","dashboard_url":"https://volt-test.com/runs/7f3c2a9e-4b1d-4e8a-9c2f-1a2b3c4d5e6f"}
+{"run_id":"7f3c2a9e-4b1d-4e8a-9c2f-1a2b3c4d5e6f","test_id":"0c9e8d7f-6a5b-4c3d-8e2f-9a8b7c6d5e4f","status":"starting","dashboard_url":"https://volt-test.com/runs/7f3c2a9e-4b1d-4e8a-9c2f-1a2b3c4d5e6f"}
 ```
 
 `status` is the run's status when it was started. Show it or ignore it,
@@ -419,21 +422,33 @@ but do not depend on its value. Pass `run_id` to `--attach` and
   stored with the test has already been updated, and the message says
   so. Wait for that run to end, or
   stop it, and submit again.
-- The run start is retried only when the cloud rate-limits it, at most 3
-  times. A server error, a lost connection or a timeout while the run
-  starts is not retried, because the run may have started: the error
-  says so and names the test id. Check the dashboard before submitting
-  again.
+- The run start is retried only when the cloud rate-limits it, up to 3
+  times. If the limit outlasts the retries, the error has type
+  `client_error`, and no run was started. A server error, a lost
+  connection or a timeout while the run starts is not retried, because
+  the run may have started: the error says so and names the test id.
+  Check the dashboard before submitting again.
 - If the receipt cannot be written, for example because the reader of
-  stdout has gone, the engine stops the run it has just started and
-  exits 2.
-- A signal before the run starts ends the submit: no run is started,
-  the engine writes an error line of type `stopped` and exits 130. A
-  signal once the run start has been sent stops that run: the engine
-  sends one stop request for it. This preview does not yet define what
-  the engine writes and which exit code it uses in that case; read
-  stdout as described in
-  [Reading stdout in the cloud modes](#reading-stdout-in-the-cloud-modes).
+  stdout has gone, the engine sends one stop request for the run it has
+  just started, says on stderr whether the stop was confirmed, and
+  exits 2. Give the engine an open stdout: one that was closed before the
+  engine started cannot be detected, and the receipt is lost.
+- A signal before the run starts ends the submit: no run is started, and
+  the engine writes an error line of type `stopped` and exits 130. The
+  definition stored with the test can already be updated by then.
+- A signal once the run start has been sent, and before the receipt is
+  written, stops the run. The engine waits for the answer to the run
+  start, sends one stop request and writes an error line of type
+  `stopped` instead of a receipt. It exits 130, or 2 with the code
+  `STOP_NOT_CONFIRMED` if the stop was not confirmed and the run may
+  still be going. The message names the run id. If the cloud's answer
+  leaves open whether a run started, there is no run id to stop: the
+  engine writes the "may have started" error above and exits 2.
+- A signal takes effect when the request in flight has ended, which can
+  take up to 75 seconds for the run start and up to 2 minutes for an
+  upload. A kill before that can leave a run going.
+- A signal after the receipt has been written stops nothing: the run
+  belongs to the caller, and the exit code is 0.
 
 ### Waiting for a run
 
@@ -480,7 +495,8 @@ completed or failed run, the engine writes an error line of type
 ### Reading a run's status
 
 `--cloud-status RUN_ID` reads the run once and writes a status line. It
-never reads stdin, so it does not wait for stdin to close.
+tries a second time only when the cloud rate-limits it. It never reads
+stdin, so it does not wait for stdin to close.
 
 ```json
 {"run_id":"7f3c2a9e-4b1d-4e8a-9c2f-1a2b3c4d5e6f","test_id":"0c9e8d7f-6a5b-4c3d-8e2f-9a8b7c6d5e4f","status":"completed","passed":false,"dashboard_url":"https://volt-test.com/runs/7f3c2a9e-4b1d-4e8a-9c2f-1a2b3c4d5e6f"}
@@ -492,7 +508,10 @@ never reads stdin, so it does not wait for stdin to close.
 - Any other status means the run is still going, and `passed` is
   `null`.
 - The exit code is 0 whatever the run's verdict. Read `passed`, not the
-  exit code.
+  exit code. If the status could not be read, the engine writes an
+  [error line](#error-lines) and exits 2.
+- A signal before the status was read ends the call with an error line
+  of type `stopped` and exit code 130. It does not stop the run.
 
 ### Reading stdout in the cloud modes
 
@@ -507,21 +526,22 @@ leave it empty or cut short. To tell the objects apart:
    document for `--attach` and `--cloud` alone.
 
 Do not tell them apart by the exit code. An error line comes with exit
-code 2, with one exception: type `stopped` can come with 130 when a
-signal to this engine stopped the submit or the run.
+code 2, with one exception: type `stopped` comes with 130 when a signal
+to this engine stopped the submit, the run or the reading of a status.
 `STOP_NOT_CONFIRMED` always exits 2. A document can come with exit
 code 2 too, for a failed run with no verdict.
 
 ### Error lines
 
 ```json
-{"error":{"type":"stopped","code":"STOP_NOT_CONFIRMED","message":"the stop of run 7f3c2a9e-4b1d-4e8a-9c2f-1a2b3c4d5e6f was not confirmed in time; see https://volt-test.com/runs/7f3c2a9e-4b1d-4e8a-9c2f-1a2b3c4d5e6f"}}
+{"error":{"type":"stopped","code":"STOP_NOT_CONFIRMED","message":"the stop of run 7f3c2a9e-4b1d-4e8a-9c2f-1a2b3c4d5e6f was not confirmed (cloud API error (HTTP 500)); it may still be going; see https://volt-test.com/runs/7f3c2a9e-4b1d-4e8a-9c2f-1a2b3c4d5e6f"}}
 ```
 
 - `type` says what kind of failure it is. Match on it.
 - `code` is a short machine-readable code, such as the cloud's own error
-  code, for logs and support. The only code this page defines is
-  `STOP_NOT_CONFIRMED`.
+  code, for logs and support. It is always there, and it is `""` when
+  there is none, as for most errors found on the engine's machine. The
+  only code this page defines is `STOP_NOT_CONFIRMED`.
 - `message` is text for people, and its wording can change. The engine
   writes the same text on stderr (a `log` event with
   `--progress jsonl`). No message holds the API key, an env value, a
@@ -529,15 +549,15 @@ code 2 too, for a failed run with no verdict.
 
 | `type` | Meaning |
 |---|---|
-| `config` | A check on the engine's machine failed: the key, the base URL, the definition, env values, files, or the stored test's regions. Nothing was changed on the cloud. |
+| `config` | A check on the engine's machine failed: the key, the base URL, the definition, env values, files, or the stored test's regions. Nothing was changed on the cloud, with one rare exception: if a multipart file disappears between its check and its upload, the stored definition can already be updated. |
 | `authentication` | The cloud refused the API key. |
 | `plan_limit` | The account's plan does not allow the run now, for example too many runs at once. |
 | `conflict` | The cloud refused because of the test's state, for example a run of it is still active. |
-| `client_error` | The cloud refused the request for another reason, for example a key without the needed permission or a run that does not exist. |
+| `client_error` | The cloud refused the request for another reason, for example a key without the needed permission, a run that does not exist, or a rate limit that outlasts the retries. |
 | `cloud_error` | The cloud answered with a server error or an answer the engine could not use. |
 | `connection` | The engine could not reach the cloud. |
 | `timeout` | A request, or the wait set by `--cloud-timeout`, took too long. |
-| `stopped` | The run was stopped before there was a document, or a stop was not confirmed. |
+| `stopped` | A signal ended the call or the run was stopped before there was a receipt, document or status line, or a stop was not confirmed. |
 
 Treat a type you do not know as an error.
 
