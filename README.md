@@ -233,6 +233,14 @@ file, base64 values and their total size; for response bodies,
 `max_body_size` and the checks and extractors that `discard_body` and
 `response_type` allow.
 
+The schema does not list the operators and units of a comparison
+(`"< 500ms"`) or the threshold metrics. They are in
+[`schema/comparisons.json`](schema/comparisons.json), and
+[`testdata/comparisons.json`](testdata/comparisons.json) has valid and
+invalid examples with the message for each. Both are generated from the
+`thresholds` package; run
+`go test ./definition -run TestComparisons -update` after changing it.
+
 ### Error size
 
 Errors are bounded: at most 1000 paths or problems are kept (the rest are
