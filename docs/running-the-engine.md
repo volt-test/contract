@@ -297,20 +297,28 @@ caller only starts the engine and reads what it writes.
 | `--cloud` | the definition | the result document | from the run |
 | `--cloud-status RUN_ID` | not read | a [status line](#reading-a-runs-status) | 0, 2 or 130 (see [Reading a run's status](#reading-a-runs-status)) |
 
-- `--detach` and `--attach` need `--cloud`. `--cloud` alone submits the
-  test and then waits for the run, in one process.
+- `--detach` and `--attach` need `--cloud` and cannot be used together.
+  `--cloud` alone submits the test and then waits for the run, in one
+  process.
 - `RUN_ID`, for `--attach` and `--cloud-status`, must be a UUID, as in
   the receipt's `run_id`.
-- `--cloud-timeout` takes a duration such as `30m` or `90s`; the
-  default is `30m`. It needs `--cloud` and cannot be used with
+- `--cloud-timeout` takes a positive duration such as `30m` or `90s`;
+  the default is `30m`. It needs `--cloud` and cannot be used with
   `--detach`.
-- The cloud modes always write JSON on stdout. With `--cloud --detach`,
-  `--output text`, `--include-histograms`, `--output-file` and
-  `--progress-file` are usage errors. With `--attach` or `--cloud`
-  alone, `--output json` is accepted, and `--output-file` needs it, as
-  on a local run.
-- `--cloud-status` cannot be used with `--cloud` or with any output or
-  progress flag.
+- The cloud modes always write JSON on stdout: `--output json` is
+  accepted with `--cloud` and changes nothing, and `--output text` is a
+  usage error. So is `--include-histograms`, because the cloud sends no
+  histograms.
+- `--output-file` and `--progress-file` work with `--attach` and
+  `--cloud` alone, and are usage errors with `--detach`. As on a local
+  run, `--output-file` needs `--output json`, and both files are created
+  or truncated before stdin is read. One that cannot be opened is an
+  error line of type `config`.
+- `--output-file` gets the same bytes as the document on stdout, and
+  stays empty after an error line. If one of the two cannot be written,
+  the document still goes to the other, and the engine exits 2.
+- `--cloud-status` cannot be used with `--cloud` or with any other cloud,
+  output or progress flag.
 
 A usage error works as on a local run: the engine prints the error and
 the flag list to stderr, exits 2 and leaves stdout empty.
@@ -426,8 +434,8 @@ but do not depend on its value. Pass `run_id` to `--attach` and
   times. If the limit outlasts the retries, the error has type
   `client_error`, and no run was started. A server error, a lost
   connection or a timeout while the run starts is not retried, because
-  the run may have started: the error says so and names the test id.
-  Check the dashboard before submitting again.
+  the run may have started: the error says so, and has a `test_id` but
+  no `run_id`. Check the dashboard before submitting again.
 - If the receipt cannot be written, for example because the reader of
   stdout has gone, the engine sends one stop request for the run it has
   just started, says on stderr whether the stop was confirmed, and
@@ -441,7 +449,7 @@ but do not depend on its value. Pass `run_id` to `--attach` and
   start, sends one stop request and writes an error line of type
   `stopped` instead of a receipt. It exits 130, or 2 with the code
   `STOP_NOT_CONFIRMED` if the stop was not confirmed and the run may
-  still be going. The message names the run id. If the cloud's answer
+  still be going. The error line has the `run_id`. If the cloud's answer
   leaves open whether a run started, there is no run id to stop: the
   engine writes the "may have started" error above and exits 2.
 - A signal takes effect when the request in flight has ended, which can
@@ -460,34 +468,41 @@ started the run.
 
 `--cloud` alone does the submit and then the wait in one process. Its
 stdout holds only the result document, or an error line: there is no
-receipt. An error line names a run or test id only in its `message`,
-which is text for people. A caller that may need to attach again after
-a timeout, or to show the run's dashboard link after an error, should
-run `--cloud --detach` and then `--attach` with the receipt's `run_id`.
-`--cloud` alone suits a caller that needs only the final document. With
-`--cloud` alone, an error line does not say whether the failure came
-from the submit or from the wait, so the same type can mean that no run
-exists, that a run may have started (see
-[Submitting a run](#submitting-a-run)), or that a run is still going.
+receipt. The keys of an error line say how far it got:
+
+- with a `run_id`, a run was started. The error's type and message say
+  whether it has ended, was stopped, or is still going; after a
+  `timeout` it is still going, and `--attach` with that id waits for it
+  again;
+- with a `test_id` but no `run_id`, the test is stored. A run was started
+  only if the message says that it may have been;
+- with neither, no run was started.
+
+A kill leaves no error line. A caller that has to know the run id in
+every case should run `--cloud --detach` and then `--attach` with the
+receipt's `run_id`.
 
 While it waits, the engine:
 
 - reads the run's status every few seconds, until the run ends. A rate
-  limit, a server error, a lost connection or a timeout is retried with a
-  growing delay; after repeated failures in a row the wait ends with type
-  `connection` or `cloud_error`. A refused API key or permission, or a
-  run that does not exist, ends the wait at once;
+  limit, a server error, a lost connection or a slow answer is retried
+  with a growing delay. After 10 failures in a row the wait ends with the
+  type of the last one: `connection`, `cloud_error`, or `client_error`
+  for a rate limit. The run is not stopped. A refused API key or
+  permission, or a run that does not exist, ends the wait at once;
 - stops waiting when `--cloud-timeout` has passed and the run has not
-  ended. It always reads the status at least once. It then writes an
-  error line of type `timeout`, whose message names the run id, and
-  exits 2. The run is not stopped and keeps going; attach again with the
-  same run id to keep waiting.
+  ended. With `--cloud` alone, the time counts from the start of the run.
+  The engine always reads the status at least once. It then writes an
+  error line of type `timeout` with the `run_id`, and exits 2. The run is
+  not stopped and keeps going; attach again with the same run id to keep
+  waiting.
 
 Once the run has ended, the engine reads its results and writes the
 result document. For an aborted run, it first waits a few minutes at
 most, and within `--cloud-timeout`, for every load node to finish, so
 the document holds their results. The reads after the end have their own
-short budget and the same tolerance for failures. If the cloud has no
+short budget and the same tolerance for failures; one that still fails is
+an error line, never zeros in a document. If the cloud has no
 results for a stopped or aborted run, the summary is all zeros; for a
 completed or failed run, the engine writes an error line of type
 `cloud_error` instead.
@@ -534,7 +549,7 @@ code 2 too, for a failed run with no verdict.
 ### Error lines
 
 ```json
-{"error":{"type":"stopped","code":"STOP_NOT_CONFIRMED","message":"the stop of run 7f3c2a9e-4b1d-4e8a-9c2f-1a2b3c4d5e6f was not confirmed (cloud API error (HTTP 500)); it may still be going; see https://volt-test.com/runs/7f3c2a9e-4b1d-4e8a-9c2f-1a2b3c4d5e6f"}}
+{"error":{"type":"stopped","code":"STOP_NOT_CONFIRMED","message":"the stop of run 7f3c2a9e-4b1d-4e8a-9c2f-1a2b3c4d5e6f was not confirmed (cloud API error (HTTP 500)); it may still be going; see https://volt-test.com/runs/7f3c2a9e-4b1d-4e8a-9c2f-1a2b3c4d5e6f","run_id":"7f3c2a9e-4b1d-4e8a-9c2f-1a2b3c4d5e6f","test_id":"0c9e8d7f-6a5b-4c3d-8e2f-9a8b7c6d5e4f","dashboard_url":"https://volt-test.com/runs/7f3c2a9e-4b1d-4e8a-9c2f-1a2b3c4d5e6f"}}
 ```
 
 - `type` says what kind of failure it is. Match on it.
@@ -546,6 +561,17 @@ code 2 too, for a failed run with no verdict.
   writes the same text on stderr (a `log` event with
   `--progress jsonl`). No message holds the API key, an env value, a
   request body or the user name or password of a URL.
+- `run_id` and `dashboard_url` are there once the engine knows the run:
+  after the cloud accepted the run start, or, for `--attach` and
+  `--cloud-status`, from the first request on. There are always both or
+  neither.
+- `test_id` is there once the engine knows the test: found or created by
+  a submit, or read with the run.
+
+`type`, `code` and `message` are always there. An id the engine does not
+know is left out, never `null` or `""`: a check that fails before the
+first request has none of the three. Read the ids from these keys, not
+from `message`.
 
 | `type` | Meaning |
 |---|---|
@@ -556,7 +582,7 @@ code 2 too, for a failed run with no verdict.
 | `client_error` | The cloud refused the request for another reason, for example a key without the needed permission, a run that does not exist, or a rate limit that outlasts the retries. |
 | `cloud_error` | The cloud answered with a server error or an answer the engine could not use. |
 | `connection` | The engine could not reach the cloud. |
-| `timeout` | A request, or the wait set by `--cloud-timeout`, took too long. |
+| `timeout` | A request took too long, or the wait went over `--cloud-timeout`. In a wait it always means `--cloud-timeout`: a slow request there counts as `connection`. |
 | `stopped` | A signal ended the call or the run was stopped before there was a receipt, document or status line, or a stop was not confirmed. |
 
 Treat a type you do not know as an error.
@@ -596,22 +622,29 @@ engine's. It differs from a local document in these ways:
 - **`abort_reason`** has `reason` `threshold`, `time` set to the run's
   end and an empty `thresholds`. The cloud's own text about the abort
   arrives as a `log` progress event.
-- **`percentiles`** can be absent from the summary and from steps on a
-  degraded multi-node run.
+- **`percentiles`** is absent from the summary or a step when the cloud
+  did not send every quantile, which can happen on a multi-node run.
   The flat `p50_latency_ms`, `p90_latency_ms`, `p95_latency_ms`,
   `p99_latency_ms` and `max_latency_ms` fields are always there.
-- `timings`, `iterations`, `iteration_duration`, `dropped_iterations`
-  and `interrupted_iterations` can be absent. `iterations_due` and
+- `timings` and `iteration_duration` are absent on a multi-node run, and
+  can be absent on any other. `iterations`, `dropped_iterations` and
+  `interrupted_iterations` can be absent too. `iterations_due` and
   `iterations_started` are never there.
 - `scenario_stats` follows the definition's order. A step that never
   ran has a row of zeros, without `percentiles` or `timings`. Rows for
   names the definition does not have come last.
 - `errors` are sorted by count, highest first.
+- `started_at` is the start the cloud recorded, which can be some seconds
+  after the load began. The cloud can miss the start of a run of a few
+  seconds: then `started_at` is when the run's first results came in.
+  Do not work out a rate from it; `requests_per_second` is the cloud's
+  own.
 - `ended_at` is when the cloud recorded the run's end, or else when the
   engine saw it.
-- A run that was stopped before it started has no document: the engine
-  writes an error line of type `stopped` and exits 130 if a signal to
-  this engine stopped it, or 2 otherwise.
+- A run that was stopped or aborted before the cloud recorded a start or
+  any results has no document: the engine writes an error line of type
+  `stopped` and exits 130 if a signal to this engine stopped it, or 2
+  otherwise.
 
 ### Stopping a cloud wait
 
@@ -623,9 +656,12 @@ Send SIGINT or SIGTERM once while `--attach` or `--cloud` alone waits:
 - The engine ends within 35 seconds of the first signal.
 - The stop request is sent again only when the cloud rate-limits it and
   a retry fits in the 35 seconds. If the stop is not confirmed in time,
-  the engine writes an error line of type `stopped` with code
-  `STOP_NOT_CONFIRMED`, the run id and the dashboard URL, and exits 2.
-  The run may still be going.
+  or the run is still going when the time is up, the engine exits 2 with
+  an error line of type `stopped` and code `STOP_NOT_CONFIRMED`. The run
+  may still be going.
+- If the run was stopped but its results could not be read in time, the
+  error line has type `stopped` without that code, and the exit code is
+  130.
 - Later signals are ignored: they send no second stop request and do
   not end the wait early.
 - A run that had already ended with another status when the signal
@@ -633,6 +669,12 @@ Send SIGINT or SIGTERM once while `--attach` or `--cloud` alone waits:
 - A signal while the engine waits for an aborted run's load nodes to
   finish sends no stop request. The engine writes the aborted document
   at once and exits 1.
+- With `--attach`, a signal before the definition on stdin was read stops
+  nothing: the error line has type `stopped` and no `run_id`, the exit
+  code is 130, and the run keeps going.
+- With `--cloud` alone, a signal while the run start is in flight lets it
+  finish and then stops the run as above. The 35 seconds count from when
+  the engine knows the run.
 
 Wait more than 35 seconds after the first signal, with a margin, before
 a kill. A kill sends no stop request: a run the engine has not stopped
@@ -647,17 +689,19 @@ keeps going on the cloud. For a signal during the submit, see
 - `log`: diagnostic text, including each status change of the run and
   the cloud's own text when it aborts a run. `--cloud --detach` writes
   only `log` events.
-- `aborting`, with `reason` `signal`: once, on the first signal during a
-  wait.
-- `completed`, with `status` and `total_requests`: the last event before
-  the document.
+- `aborting`, with `reason` `signal` and `grace_ms` 35000: once, on the
+  first signal during a wait.
+- `completed`, with only `status` and `total_requests`: the last event
+  before the document. There is none before an error line.
 
 There are no `started`, `window`, `stage_changed` or
 `threshold_breached` events, so a progress view has no live numbers
 from a cloud run.
 
 As on a local run, `log` events appear only when the stream goes to
-stderr. In the cloud modes they carry the run's status changes and the
+stderr: with `--progress-file`, the file holds the other two and the
+engine's text on stderr is plain.
+In the cloud modes `log` events carry the run's status changes and the
 cloud's abort text, so a caller that needs those reads the stream on
 stderr.
 
