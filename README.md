@@ -240,6 +240,10 @@ The schema does not list the operators and units of a comparison
 invalid examples with the message for each. Both are generated from the
 `thresholds` package; run
 `go test ./definition -run TestComparisons -update` after changing it.
+[`testdata/threshold_forms.json`](testdata/threshold_forms.json) has
+threshold texts with their parts or messages; regenerate it with
+`go test ./definition -run TestThresholdForms -update` and update the
+sha256 its test pins.
 
 ### Error size
 
