@@ -164,6 +164,14 @@ func validateV2(d *Definition, objectForms map[string]bool) *ValidationError {
 		ps.add("scenarios", "must have at least one load scenario, one without run_once or teardown")
 	}
 	forEachTemplate(d, func(path, src string) {
+		// An env name the engine refuses is free text, such as a
+		// shell-style ${env.TOKEN:-default}, so it is reported once per
+		// value and never echoed.
+		badName := false
+		forEachEnvRef(src, func(name string, _ bool) { badName = badName || !validEnvName(name) })
+		if badName {
+			ps.add(path, invalidEnvNameMessage)
+		}
 		var te *TemplateError
 		if err := scanTemplate(src, func(TemplateRef) {}); errors.As(err, &te) {
 			ps.add(path, te.message())

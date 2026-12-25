@@ -1,0 +1,34 @@
+{
+  "schema_version": "2.0",
+  "name": "Invalid env names",
+  "virtual_users": 1,
+  "duration": "30s",
+  "vars": {
+    "v": "${env.A B}"
+  },
+  "scenarios": [
+    {
+      "name": "Account",
+      "cookies": {
+        "c": "${env.TOKEN:-x}"
+      },
+      "steps": [
+        {
+          "name": "Profile",
+          "request": {
+            "method": "POST",
+            "url": "https://shop.example.com/${env.A-B}",
+            "body": "region=${env.REGION|default:\"eu\"}&tenant=${env.TENANT:-acme}",
+            "headers": {
+              "Content-Type": "application/x-www-form-urlencoded",
+              "Authorization": "Bearer ${env.TOKEN:-x}"
+            }
+          },
+          "cookies": {
+            "s": "${env.a.b|default:\"x\"}"
+          }
+        }
+      ]
+    }
+  ]
+}

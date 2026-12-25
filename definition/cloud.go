@@ -145,10 +145,13 @@ func CloudProblems(d *Definition, nodes int) []Problem {
 //
 // have holds names, never values: a reference's name is the text after
 // "env." up to its first filter "|", and a name whose entry is missing or
-// false has no value, so a nil have reports every reference. Each name is
-// reported once per path as ${env.NAME}, without its filters or their
-// arguments; a name the engine refuses is reported without its text. Pair
-// it with CloudProblems, which does not refuse ${env.*}.
+// false has no value, so a nil have reports every reference. A reference
+// with a default:"..." filter needs no value; a reference without one is
+// reported even if another reference to the name has a default. Each name
+// is reported once per path as ${env.NAME}, without its filters or their
+// arguments; a name the engine refuses is reported without its text,
+// default or not. Pair it with CloudProblems, which does not refuse
+// ${env.*}. See EnvNames.
 //
 // It returns nil for a nil or v1 definition. The result is not capped;
 // callers that build a ValidationError bound it.
@@ -159,6 +162,43 @@ func MissingEnvProblems(d *Definition, have map[string]bool) []Problem {
 	var ps []Problem
 	forEachTemplate(d, func(path, src string) { ps = appendEnvRefs(ps, path, src, have) })
 	return ps
+}
+
+// EnvName is one ${env.*} name a definition reads. Optional is set when
+// every reference to the name has a default, so a run may leave it out.
+type EnvName struct {
+	Name     string
+	Optional bool
+}
+
+// EnvNames returns the distinct ${env.*} names of a parsed v2 definition,
+// in first-appearance order over the values MissingEnvProblems scans.
+// Callers use it to decide which run values a definition reads and which
+// of them a run must supply; a name the engine refuses is left out.
+//
+// It returns nil for a nil or v1 definition, and for one with no
+// ${env.*} reference.
+func EnvNames(d *Definition) []EnvName {
+	if d == nil || d.IsV1() {
+		return nil
+	}
+	var names []EnvName
+	at := map[string]int{}
+	forEachTemplate(d, func(_, src string) {
+		forEachEnvRef(src, func(name string, hasDefault bool) {
+			if !validEnvName(name) {
+				return
+			}
+			i, ok := at[name]
+			if !ok {
+				at[name] = len(names)
+				names = append(names, EnvName{Name: name, Optional: hasDefault})
+				return
+			}
+			names[i].Optional = names[i].Optional && hasDefault
+		})
+	})
+	return names
 }
 
 // FilePaths returns the distinct multipart file paths of a parsed v2
@@ -328,23 +368,16 @@ func forEachMapValue(p string, m map[string]string, fn func(path, src string)) {
 
 // appendEnvRefs appends a problem at path for each distinct ${env.*} name
 // in src that have does not hold, as ${env.NAME} and in source order; a
-// name the engine refuses is not echoed. ${expr: ...} bodies are not
+// name the engine refuses is not echoed. A reference with a default needs
+// no value and does not count as seen, so a later reference to the same
+// name without one is still reported. ${expr: ...} bodies are not
 // scanned; after an expression ScanTemplate cannot read, the rest of src
 // is not scanned either.
 func appendEnvRefs(ps []Problem, path, src string, have map[string]bool) []Problem {
 	var seen map[string]bool
-	_ = scanTemplate(src, func(r TemplateRef) {
-		if r.Expr {
-			return
-		}
-		name, isEnv := strings.CutPrefix(r.Body(src), "env.")
-		if !isEnv {
-			return
-		}
-		// The name ends at the first filter, as the engine splits it. Filter
-		// arguments are literals (a default can be a secret), so never echoed.
-		name, _, _ = strings.Cut(name, "|")
-		if seen[name] {
+	forEachEnvRef(src, func(name string, hasDefault bool) {
+		valid := validEnvName(name)
+		if (valid && hasDefault) || seen[name] {
 			return
 		}
 		if seen == nil {
@@ -355,12 +388,59 @@ func appendEnvRefs(ps []Problem, path, src string, have map[string]bool) []Probl
 			return
 		}
 		msg := invalidEnvNameMessage
-		if validEnvName(name) {
+		if valid {
 			msg = "${env." + name + "}" + missingEnvMessage
 		}
 		ps = append(ps, Problem{Path: path, Message: msg})
 	})
 	return ps
+}
+
+// forEachEnvRef calls fn with the name of each ${env.*} reference in src,
+// in source order, and whether its filters hold a default. The name ends
+// at the first "|", as the engine splits it; filter arguments are literals
+// (a default can be a secret), so fn never sees them. ${expr: ...} bodies
+// are not scanned.
+func forEachEnvRef(src string, fn func(name string, hasDefault bool)) {
+	_ = scanTemplate(src, func(r TemplateRef) {
+		if r.Expr {
+			return
+		}
+		rest, isEnv := strings.CutPrefix(r.Body(src), "env.")
+		if !isEnv {
+			return
+		}
+		name, filters, hasFilters := strings.Cut(rest, "|")
+		fn(name, hasFilters && hasDefaultFilter(filters))
+	})
+}
+
+// hasDefaultFilter reports whether filters, the text after a reference's
+// first "|", holds a default: split on "|" outside double quotes, a filter
+// written exactly default:"<text without a double quote>", anywhere in the
+// chain. A malformed default is not one. This must match the engine's
+// filter parser, which gives a name with no value its default.
+func hasDefaultFilter(filters string) bool {
+	start, quoted := 0, false
+	for i := 0; i <= len(filters); i++ {
+		if i < len(filters) {
+			if filters[i] == '"' {
+				quoted = !quoted
+			}
+			if quoted || filters[i] != '|' {
+				continue
+			}
+		}
+		v, ok := strings.CutPrefix(filters[start:i], `default:"`)
+		if ok {
+			v, ok = strings.CutSuffix(v, `"`)
+		}
+		if ok && !strings.Contains(v, `"`) {
+			return true
+		}
+		start = i + 1
+	}
+	return false
 }
 
 // validEnvName is the engine's rule for an env name: letters, digits and

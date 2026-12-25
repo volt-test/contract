@@ -902,6 +902,7 @@ var knownSchemaLooser = map[string]string{
 
 	"structure_dynamic_expr_unterminated.json":    "templates are plain strings in the schema; where a ${expr: ...} ends is Parse's rule",
 	"structure_dynamic_expr_empty.json":           "templates are plain strings in the schema; where a ${expr: ...} ends is Parse's rule",
+	"structure_env_name_invalid.json":             "templates are plain strings in the schema; which ${env.*} names the engine reads is Parse's rule",
 	"structure_dynamic_group_duplicate_name.json": "names must be unique, counting step groups and the steps inside them",
 	"structure_dynamic_assert_no_expr.json":       "assert's required expr is Parse's rule",
 	"structure_dynamic_discard_body_assert.json":  "which checks and extractors read the body is Parse's rule",

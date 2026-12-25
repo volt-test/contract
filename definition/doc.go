@@ -446,10 +446,13 @@
 // dialing, are not mapped. ${env.*} references are not refused there: a
 // cloud run supplies their values, and MissingEnvProblems reports the
 // references it has no value for (cookie and var values included), from the
-// names it is given. A multipart file given by path is not refused either:
-// it is uploaded out of band, ClientFileURLProblems refuses a download_url
-// a user submitted, and MissingFileProblems and UnuploadedFileProblems
-// report the files a run has no upload and no URL for. All of them return
-// nil for v1. The README section "VoltTest Cloud" gives the paths and
-// messages.
+// names it is given; a reference with a default:"..." filter needs none.
+// EnvNames lists the names a definition reads and which of them are
+// optional. Parse refuses, in v2, an ${env.*} name that is not letters,
+// digits and _, without repeating it. A multipart file given by path is not
+// refused either: it is uploaded out of band, ClientFileURLProblems refuses
+// a download_url a user submitted, and MissingFileProblems and
+// UnuploadedFileProblems report the files a run has no upload and no URL
+// for. All of them return nil for v1. The README section "VoltTest Cloud"
+// gives the paths and messages.
 package definition
