@@ -99,7 +99,15 @@ writing the definition is good practice. Empty stdin is an error.
 - Relative file paths inside the definition resolve against the engine's
   working directory.
 - `${env.NAME}` in a definition reads the environment variable
-  `VOLT_TEST_ENV_NAME`. A variable that is not set is a definition error.
+  `VOLT_TEST_ENV_NAME`. `NAME` must be letters, digits and `_`; any
+  other name is a definition error (see
+  [Templates](../README.md#templates)). A variable that is not set is a
+  definition error, unless every reference to its name has a default,
+  `${env.NAME|default:"text"}`: then the default is sent, as it is when
+  the variable is set to an empty string, and a non-empty value wins
+  over the default. One reference without a default makes the name
+  required, so `${env.A|default:"x"}-${env.A}` with `A` not set is a
+  definition error.
 
 ## Output streams
 
@@ -338,14 +346,18 @@ makes no request.
 
 When it submits a run, the engine sends `${env.NAME}` values with the
 run start, and only for the names the definition references: other
-`VOLT_TEST_ENV_*` variables in its environment are not sent. A
-referenced name without a variable is a config error. The values are not
-stored with the test definition, and the engine never writes them to
-stdout, stderr or an error line. They do reach the load nodes, so a
-target that echoes a value back can still put it in the run's recorded
-request samples. The names and values have size limits; going over them
-is a config error. A definition that sets `http_debug` cannot use
-`${env.NAME}` on the cloud: the engine refuses it with a config error.
+`VOLT_TEST_ENV_*` variables in its environment are not sent. A name
+referenced without a default and without a variable is a config error.
+A name whose every reference has a default needs no variable: its value
+is sent when its variable is set, and otherwise the load nodes send the
+default, as on a local run. The values are not stored with the test
+definition, and the engine never writes them to stdout, stderr or an
+error line. They do reach the load nodes, so a target that echoes a
+value back can still put it in the run's recorded request samples. The
+names and values have size limits; going over them is a config error. A
+definition that sets `http_debug` cannot send `${env.NAME}` values to
+the cloud: when the run would send one, the engine refuses it with a
+config error.
 
 `--attach` does not need the env values or the files: only the
 submit reads them.
@@ -380,7 +392,8 @@ nothing:
    `MaxCloudFileParts` (10) multipart file parts, `run_once` and
    `teardown` scenarios, a multipart file's `download_url`, and local or
    private hosts (below);
-4. every `${env.NAME}` the definition references has a value;
+4. every `${env.NAME}` the definition references without a default has
+   a value;
 5. every multipart file given by `path` is a regular, readable file that
    is not empty and is at most `MaxCloudFileBytes` (5 MiB), and the
    distinct files together are at most `MaxCloudFilesTotalBytes`
