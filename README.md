@@ -1511,6 +1511,13 @@ the same way for every reader:
   the path of the value. v1 templates are never scanned for expressions.
 - `${env.NAME}` is not looked for inside an expression; expressions
   cannot read environment variables.
+- `Parse` refuses, in v2, an `${env.NAME}` reference whose name, the text
+  after `env.` up to its first filter `|`, is not letters, digits and `_`,
+  such as `${env.TOKEN:-x}` or `${env.A B}`: "an `${env.*}` reference has
+  an invalid name; names use letters, digits and _", once at the path of
+  each value that holds one. The name is never repeated, since a
+  shell-style default can be a secret. `${env.A|default:"x"}` is a valid
+  name with a filter.
 
 Dynamic steps joined schema_version "2.0" while it is a preview.
 
@@ -1519,7 +1526,8 @@ Dynamic steps joined schema_version "2.0" while it is a preview.
 A definition that `Parse` accepts can still be refused by VoltTest Cloud.
 `definition.CloudProblems(def, nodes)` lists the refusals for a run on
 `nodes` nodes, `definition.MissingEnvProblems(def, have)` the
-`${env.NAME}` references the run supplies no value for, and
+`${env.NAME}` references the run supplies no value for,
+`definition.EnvNames(def)` the names a run may supply, and
 `ClientFileURLProblems`, `FilePaths`, `MissingFileProblems` and
 `UnuploadedFileProblems` cover multipart files, so every reader refuses
 the same things with the same paths and messages:
@@ -1617,12 +1625,19 @@ value for: "`${env.API_TOKEN}` has no value; supply it in the run's env".
 `have` holds **names**, never values — a reference's name is the text
 after `env.` up to its first filter `|`, and a name whose entry is
 missing or `false` has no value, so a `nil` `have` reports every
-reference. Each distinct name is reported as `${env.NAME}`, without its
-filters (a filter argument such as a `default` value is never repeated),
-at each path where it appears. A name that is not letters, digits and
-`_` (the engine refuses it) is never repeated either: it is reported as
-"an `${env.*}` reference has an invalid name; names use letters, digits
-and _". Paths are visited in this order: `target.base_url`, each
+reference. A reference with a default needs no value and is not
+reported: a filter written exactly `default:"<text without a double
+quote>"`, anywhere in its chain, the filters split on `|` outside double
+quotes, as the engine reads them. A malformed default (`default:x`,
+`default:"x` cut by the reference's `}`) is not a default, and a
+reference to the same name without a default is still reported, so
+`${env.A|default:"x"}-${env.A}` needs a value for `A`. Each distinct name
+is reported as `${env.NAME}`, without its filters (a filter argument such
+as a `default` value is never repeated), at each path where it appears.
+`Parse` refuses a name that is not letters, digits and `_`; a
+hand-built definition holding one is reported as "an `${env.*}` reference
+has an invalid name; names use letters, digits and _", default or not,
+without the name. Paths are visited in this order: `target.base_url`, each
 test-level `cookies` value and then each `vars` value (each by sorted
 name), then for each scenario its `cookies` and `vars` values, and for
 each of its steps the request `url`, `body`, every string value in
@@ -1636,6 +1651,15 @@ cannot read environment variables (see [Templates](#templates)). Keys in
 `body_json`, names in `fields`, cookie and variable names, and the
 `skip_if`, `only_if`, `checks` and `extract` of a step, which are
 literal, are not scanned.
+
+`definition.EnvNames(def)` lists every distinct `${env.NAME}` name of a
+v2 definition, from the same values in the same order, by first
+appearance, as `EnvName{Name, Optional}`. `Optional` is true only when
+every reference to the name, anywhere in the definition, has a default,
+so a run can leave it out; the other names are the ones
+`MissingEnvProblems` reports when the run has no value for them. It
+returns nil for v1 and for a definition with no reference, and never
+holds a default or a value.
 
 A multipart file given by `path` is **not** refused. The file is uploaded
 to VoltTest before the run, and the dispatching backend **sets every**

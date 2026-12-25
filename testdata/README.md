@@ -186,6 +186,12 @@ one, contains "secret".
   and false, `auto_handle_cookies` true and false (the latter in a
   scenario without `clear_cookies`), and a JSON and a CSV data file. The other accepted cases are in `TestScenarioLoadRules` and
   `TestCookieVarRules` in `definition/scenario_load_test.go`.
+  `env_defaults.json` has `${env.*}` references with defaults in a var,
+  headers and a step group's step (a filter before the default, a quoted
+  `|` inside one), a name that is required everywhere, and a name whose
+  defaulted reference is followed by one without a default in the same
+  value; `TestEnvFixtures` in `definition/env_rules_test.go` checks the
+  names `EnvNames` lists and what `MissingEnvProblems` reports.
 - `invalid/`: definitions `Parse` rejects, run through the schema as well.
   - `unknown_*`: unknown or v1-only keys added to a valid definition. The
     expected paths are listed in `definition/parse_v2_test.go`.
@@ -303,6 +309,12 @@ one, contains "secret".
     `unknown_step_timeout.json` (`timeout` belongs on the request) are
     `unknown_*` fixtures. The 10 MiB base64 cap is checked by
     `TestInlineBinaryCap`, not by a fixture.
+  - `structure_env_name_invalid.json` has an `${env.*}` reference with a
+    name that is not letters, digits and `_` in a var, a scenario cookie,
+    a step URL, body, header and cookie (shell-style `:-` defaults, a
+    space, a `-` and a `.`, one followed by a valid default);
+    `TestEnvFixtures` in `definition/env_rules_test.go` lists the one
+    problem per value it must produce.
   The schema rejects all of them except the cases listed, with reasons, in
   `knownSchemaLooser` in `definition/schema_test.go`.
 

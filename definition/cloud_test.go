@@ -68,22 +68,21 @@ func cloudProblemLines(ps []definition.Problem) string {
 }
 
 // Every ${env.*} reference with no value is reported at each path where it
-// is written: one problem per distinct name per path, an invalid name
-// included without its text, none for an unterminated ${env.X or for
-// ${envA} and ${env}. Headers are scanned by sorted name.
+// is written: one problem per distinct name per path, none for an
+// unterminated ${env.X or for ${envA} and ${env}. Headers are scanned by
+// sorted name. Parse refuses invalid names (TestParseRefusesInvalidEnvNames);
+// TestMissingEnvProblemsInvalidNameBuilt covers them on a hand-built
+// definition.
 func TestMissingEnvProblems(t *testing.T) {
 	data := cloudStepsDoc(`{"base_url": "https://api.test/${env.A}"}`, `
-		{"name": "a", "request": {"method": "POST", "url": "/a/${env.A}/${uuid}", "body": "${env.B}${env.B}${env.-}${env.",
-			"headers": {"Content-Type": "text/plain", "Z": "${env.}", "A": "${env.A B}x${env.C"}}},
+		{"name": "a", "request": {"method": "POST", "url": "/a/${env.A}/${uuid}", "body": "${env.B}${env.B}${env.",
+			"headers": {"Content-Type": "text/plain", "A": "x${env.C"}}},
 		{"name": "b", "request": {"method": "GET", "url": "/b/${env.A}"}},
 		{"name": "c", "request": {"method": "GET", "url": "/c/${env.X", "headers": {"X": "${envA} ${env}"}}}`)
 	wantMissingEnv(t, data, nil, []definition.Problem{
 		missingEnv("target.base_url", "${env.A}"),
 		missingEnv("scenarios[0].steps[0].request.url", "${env.A}"),
 		missingEnv("scenarios[0].steps[0].request.body", "${env.B}"),
-		invalidEnv("scenarios[0].steps[0].request.body"),
-		invalidEnv("scenarios[0].steps[0].request.headers.A"),
-		invalidEnv("scenarios[0].steps[0].request.headers.Z"),
 		missingEnv("scenarios[0].steps[1].request.url", "${env.A}"),
 	})
 }
@@ -103,19 +102,20 @@ func TestMissingEnvProblemsFilters(t *testing.T) {
 }
 
 // A filter argument is literal text, such as a default secret in a header
-// the backend redacts, so no problem repeats it.
+// the backend redacts, so no problem repeats it. A valid default needs no
+// value, so only the malformed ones are reported: a value cut by "}" and
+// one without quotes.
 func TestMissingEnvProblemsHideFilterArguments(t *testing.T) {
 	data := cloudStepsDoc(`{"base_url": "https://api.test"}`, `
 		{"name": "a", "request": {"method": "GET", "url": "/a", "headers": {
 			"Authorization": "Bearer ${env.SENTINEL_TOKEN|default:\"SENTINEL-7f3a\"}",
 			"X-Chain": "${env.C|trim|default:\"SENTINEL-chain\"}",
 			"X-Pipe": "${env.P|default:\"a|SENTINEL-pipe\"}",
-			"X-Brace": "${env.D|default:\"SENTINEL-brace}x\"}"}}}`)
+			"X-Brace": "${env.D|default:\"SENTINEL-brace}x\"}",
+			"X-Bare": "${env.E|upper|default:SENTINEL-bare}"}}}`)
 	want := []definition.Problem{
-		missingEnv("scenarios[0].steps[0].request.headers.Authorization", "${env.SENTINEL_TOKEN}"),
+		missingEnv("scenarios[0].steps[0].request.headers.X-Bare", "${env.E}"),
 		missingEnv("scenarios[0].steps[0].request.headers.X-Brace", "${env.D}"),
-		missingEnv("scenarios[0].steps[0].request.headers.X-Chain", "${env.C}"),
-		missingEnv("scenarios[0].steps[0].request.headers.X-Pipe", "${env.P}"),
 	}
 	wantMissingEnv(t, data, nil, want)
 	for _, p := range definition.MissingEnvProblems(mustParse(t, data), nil) {
@@ -124,12 +124,12 @@ func TestMissingEnvProblemsHideFilterArguments(t *testing.T) {
 		}
 	}
 	// The name is still the lookup key.
-	wantMissingEnv(t, data, map[string]bool{"SENTINEL_TOKEN": true, "C": true, "P": true}, want[1:2])
+	wantMissingEnv(t, data, map[string]bool{"E": true}, want[1:2])
 }
 
 // A name the engine refuses is free text, such as a shell-style default
-// holding a secret, so no problem repeats it. Each distinct one still gives
-// one problem per path, so callers counting problems see it.
+// holding a secret, so Parse refuses it once per value without repeating
+// it, a default after it included.
 func TestMissingEnvProblemsHideInvalidNames(t *testing.T) {
 	data := cloudStepsDoc(`{"base_url": "https://api.test"}`, `
 		{"name": "a", "request": {"method": "POST", "url": "/a/${env.SENTINEL-url}", "body": "${env.SENTINEL-a}${env.SENTINEL-a}${env.SENTINEL b}${env.OK}",
@@ -137,21 +137,18 @@ func TestMissingEnvProblemsHideInvalidNames(t *testing.T) {
 			"Authorization": "Bearer ${env.TOKEN:-SENTINEL-x}",
 			"X-Filter": "${env.SENTINEL.x|default:\"SENTINEL-d\"}"}}}`)
 	rp := "scenarios[0].steps[0].request"
-	want := []definition.Problem{
-		invalidEnv(rp + ".url"),
-		invalidEnv(rp + ".body"),
-		invalidEnv(rp + ".body"),
-		missingEnv(rp+".body", "${env.OK}"),
-		invalidEnv(rp + ".headers.Authorization"),
-		invalidEnv(rp + ".headers.X-Filter"),
+	want := []string{
+		rp + ".url: " + invalidEnvNameText,
+		rp + ".body: " + invalidEnvNameText,
+		rp + ".headers.Authorization: " + invalidEnvNameText,
+		rp + ".headers.X-Filter: " + invalidEnvNameText,
 	}
-	wantMissingEnv(t, data, nil, want)
-	for _, p := range definition.MissingEnvProblems(mustParse(t, data), nil) {
-		if s := p.String(); strings.Contains(s, "SENTINEL") {
-			t.Errorf("problem repeats an invalid name: %s", s)
-		}
+	if got := problemStrings(t, data); !reflect.DeepEqual(got, want) {
+		t.Errorf("problems:\n got %q\nwant %q", got, want)
 	}
-	wantMissingEnv(t, data, map[string]bool{"OK": true}, append(want[:3:3], want[4:]...))
+	if _, err := definition.Parse(data); err == nil || strings.Contains(err.Error(), "SENTINEL") {
+		t.Errorf("Parse error repeats an invalid name or a default: %v", err)
+	}
 }
 
 // In a typed body each body_json string value and each fields value is
