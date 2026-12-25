@@ -178,9 +178,9 @@
 // Definition.ExpectedStatuses lists the status codes that count as a
 // successful request, for steps without a status check whose on_fail is
 // fail or abort; such a check decides for its own step, and a record-mode
-// status check changes nothing. Left out, the engine decides: currently a
-// status from 200 to 499 succeeds and any other fails. This may change
-// when the v2 default is decided.
+// status check changes nothing. Left out or empty, a status from 200 to
+// 399 succeeds and any other, such as a 404 or 429, fails. A list replaces
+// that default range.
 //
 // Label is a check's identity in results: its name, or a label derived
 // from the decoded check and cut to MaxLabelBytes, such as

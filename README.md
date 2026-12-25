@@ -594,10 +594,12 @@ check whose `on_fail` is `fail` or `abort`; such a check decides for its
 own step instead. A status check with `on_fail: "record"` does not change
 which responses count as failed requests.
 
-Without `expected_statuses` (or with `[]`) the engine decides. Its
-current rule is that a status from 200 to 499 is a success and any other
-status, such as a 5xx, is a failed request. This may change when the v2
-default is decided.
+When a `"2.0"` definition leaves `expected_statuses` out (or writes
+`[]`), those steps use the default range: a status from 200 to 399 is a
+success and any other status is a failed request. A 404, 419 or 429 is
+therefore a failed request unless `expected_statuses` lists it. The list
+replaces the default range, so it must also name the 2xx and 3xx codes
+you expect.
 
 ### Identity
 
