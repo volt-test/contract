@@ -354,6 +354,19 @@ reader decodes each of those recordings the same with and without it.
 Re-record (`go test ./definition -run 'TestMarshalUnchanged|TestV1HeaderArray' -update-recorded`)
 only for an intended change, and say so in the pull request.
 
+## Upgrade
+
+`upgrade/` mirrors `v1/`: for each v1 fixture, `<name>.json` is the
+`"2.0"` text `definition.UpgradeV1` writes (plus a trailing newline) and
+`<name>.notes.json` its notes and problems. `TestUpgradeV1Corpus` in
+`definition/upgrade_test.go` fails if either changes, if a v1 fixture has
+none, or if one has no v1 fixture; without problems it also checks that
+`Parse` and the published schema accept the text. The hand-written `cli/`
+fixtures that use validator types v1 refused (`status`, `assert`) or
+expect an object or array record those as problems. Re-record
+(`go test ./definition -run TestUpgradeV1Corpus -update-upgrade`) only for
+an intended change, and say so in the pull request.
+
 ## Private keys
 
 No fixture, v1 or v2, carries a private key, not even a placeholder:

@@ -1,0 +1,71 @@
+{
+  "notes": [
+    {
+      "path": "stop_grace",
+      "kind": "added",
+      "code": "stop_grace",
+      "message": "Added as 0s: 1.x stopped every virtual user when the duration ended, while 2.0 would let a running iteration finish for up to 30s."
+    },
+    {
+      "path": "http",
+      "kind": "added",
+      "code": "v1_http",
+      "message": "Added: 1.x never followed redirects (the 3xx response was the result) and bounded connecting and the TLS handshake only by the request timeout. 2.0 would follow redirects and allow 10s for each."
+    },
+    {
+      "path": "expected_statuses",
+      "kind": "added",
+      "code": "expected_statuses",
+      "message": "Added with every code from 200 to 499: 1.x counted those responses as successful, while 2.0 would count only 200-399. A step's status check still decides for its own step."
+    },
+    {
+      "path": "target.url",
+      "kind": "converted",
+      "code": "target_url_missing",
+      "message": "1.x cloud runs refused a test without a target URL, so this test never ran there; 2.0 runs it against the absolute URLs of its steps."
+    },
+    {
+      "path": "scenarios[0].auto_handle_cookies",
+      "kind": "added",
+      "code": "cookies_off",
+      "message": "Added as false: 1.x kept no cookies unless asked, while 2.0 keeps them by default."
+    },
+    {
+      "path": "scenarios[0].steps[0].once_per_vu",
+      "kind": "dropped",
+      "code": "no_effect",
+      "message": "Left out: it changed nothing in 1.x cloud runs."
+    },
+    {
+      "path": "scenarios[0].steps[0].extract[0]",
+      "kind": "converted",
+      "code": "extract_json_values",
+      "message": "1.x wrote numbers through float64 (large ones in exponent form), objects and arrays in Go syntax and a JSON null as text; 2.0 writes the JSON value as it is and treats null as a miss."
+    },
+    {
+      "path": "scenarios[0].steps[0].extract[0]",
+      "kind": "converted",
+      "code": "extract_required",
+      "message": "Made required with on_fail fail: a miss failed the request in 1.x, while a 2.0 extractor that is not required never fails. A miss now also fails the run."
+    },
+    {
+      "path": "scenarios[0].steps[1].once_per_vu",
+      "kind": "dropped",
+      "code": "no_effect",
+      "message": "Left out: it changed nothing in 1.x cloud runs."
+    },
+    {
+      "path": "",
+      "kind": "converted",
+      "code": "body_cap",
+      "message": "2.0 keeps the first 1 MiB of a response body for checks and extractors; 1.x read whole bodies."
+    },
+    {
+      "path": "",
+      "kind": "converted",
+      "code": "template_refs",
+      "message": "1.x replaced a ${name} reference with its variable, or with nothing when it was unset, and had no built-ins. 2.0 sends a reference to an unknown name as written and fills built-ins such as ${uuid}, ${env.NAME} and ${expr: ...}."
+    }
+  ],
+  "problems": []
+}

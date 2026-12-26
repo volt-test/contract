@@ -50,3 +50,24 @@ func CheckRulesForTest() map[CheckType]CheckRuleForTest {
 	}
 	return out
 }
+
+// UpgradeNoteCodesForTest returns every note code UpgradeV1 writes.
+func UpgradeNoteCodesForTest() map[string]bool {
+	out := map[string]bool{"validate_to_check": true}
+	for c := range noteTexts {
+		out[c] = true
+	}
+	return out
+}
+
+// UpgradeMessagesForTest returns every note message UpgradeV1 writes.
+func UpgradeMessagesForTest() map[string]bool {
+	out := map[string]bool{}
+	for _, t := range noteTexts {
+		out[t.msg] = true
+	}
+	for _, m := range validateMessages {
+		out[m] = true
+	}
+	return out
+}

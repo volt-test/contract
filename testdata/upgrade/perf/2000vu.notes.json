@@ -1,0 +1,53 @@
+{
+  "notes": [
+    {
+      "path": "stop_grace",
+      "kind": "added",
+      "code": "stop_grace",
+      "message": "Added as 0s: 1.x stopped every virtual user when the duration ended, while 2.0 would let a running iteration finish for up to 30s."
+    },
+    {
+      "path": "http",
+      "kind": "added",
+      "code": "v1_http",
+      "message": "Added: 1.x never followed redirects (the 3xx response was the result) and bounded connecting and the TLS handshake only by the request timeout. 2.0 would follow redirects and allow 10s for each."
+    },
+    {
+      "path": "expected_statuses",
+      "kind": "added",
+      "code": "expected_statuses",
+      "message": "Added with every code from 200 to 499: 1.x counted those responses as successful, while 2.0 would count only 200-399. A step's status check still decides for its own step."
+    },
+    {
+      "path": "target.idle_timeout",
+      "kind": "dropped",
+      "code": "no_effect",
+      "message": "Left out: it changed nothing in 1.x cloud runs."
+    },
+    {
+      "path": "weights",
+      "kind": "dropped",
+      "code": "no_effect",
+      "message": "Left out: it changed nothing in 1.x cloud runs."
+    },
+    {
+      "path": "report_type",
+      "kind": "dropped",
+      "code": "no_effect",
+      "message": "Left out: it changed nothing in 1.x cloud runs."
+    },
+    {
+      "path": "scenarios[0].data_config",
+      "kind": "dropped",
+      "code": "no_effect",
+      "message": "Left out: it changed nothing in 1.x cloud runs."
+    },
+    {
+      "path": "scenarios[0].steps[0].validate[0]",
+      "kind": "converted",
+      "code": "validate_to_check",
+      "message": "This status_code validator is now a status check, which fails the request and the run when it fails. 1.x stopped at a step's first failed validator; 2.0 evaluates every check."
+    }
+  ],
+  "problems": []
+}
