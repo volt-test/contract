@@ -1,0 +1,59 @@
+{
+  "notes": [
+    {
+      "path": "initial_virtual_users",
+      "kind": "added",
+      "code": "initial_virtual_users",
+      "message": "Added as 0: 1.x started the first stage from 0 virtual users, while 2.0 would start from 1."
+    },
+    {
+      "path": "initial_virtual_users",
+      "kind": "dropped",
+      "code": "no_effect",
+      "message": "Left out: it changed nothing in 1.x cloud runs."
+    },
+    {
+      "path": "stop_grace",
+      "kind": "dropped",
+      "code": "no_effect",
+      "message": "Left out: it changed nothing in 1.x cloud runs."
+    },
+    {
+      "path": "stop_grace",
+      "kind": "added",
+      "code": "stop_grace",
+      "message": "Added as 0s: 1.x stopped every virtual user when the duration ended, while 2.0 would let a running iteration finish for up to 30s."
+    },
+    {
+      "path": "ramp_down_grace",
+      "kind": "dropped",
+      "code": "no_effect",
+      "message": "Left out: it changed nothing in 1.x cloud runs."
+    },
+    {
+      "path": "ramp_down_grace",
+      "kind": "added",
+      "code": "ramp_down_grace",
+      "message": "Added as 0s: 1.x removed virtual users at once when a stage lowered the target, while 2.0 would let a running iteration finish for up to 30s."
+    },
+    {
+      "path": "http",
+      "kind": "added",
+      "code": "v1_http",
+      "message": "Added: 1.x never followed redirects (the 3xx response was the result) and bounded connecting and the TLS handshake only by the request timeout. 2.0 would follow redirects and allow 10s for each."
+    },
+    {
+      "path": "expected_statuses",
+      "kind": "added",
+      "code": "expected_statuses",
+      "message": "Added with every code from 200 to 499: 1.x counted those responses as successful, while 2.0 would count only 200-399. A step's status check still decides for its own step."
+    },
+    {
+      "path": "scenarios[0].auto_handle_cookies",
+      "kind": "added",
+      "code": "cookies_off",
+      "message": "Added as false: 1.x kept no cookies unless asked, while 2.0 keeps them by default."
+    }
+  ],
+  "problems": []
+}

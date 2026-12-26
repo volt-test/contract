@@ -1706,6 +1706,221 @@ capped; `ValidationError.Error` shows the first 100. Thresholds are not
 part of it: whether a metric is measured depends on the engine release
 that runs the test.
 
+## Upgrading a v1 definition
+
+`definition.UpgradeV1` turns a v1 definition into a `"2.0"` definition
+that runs the way VoltTest Cloud ran the v1 one. Where a 2.0 default
+differs from v1, the v1 behaviour is written explicitly when 2.0 can
+express it; otherwise a note says what changes. Every key left out is
+noted, so nothing is dropped silently.
+
+```go
+up, err := definition.UpgradeV1(data, definition.UpgradeOptions{
+	Name:         "Checkout (2.0)",        // replaces name when not blank
+	Thresholds:   []string{"p95 < 500ms"}, // appended as written
+	RegionConfig: regions,                 // replaces region_config when non-nil
+})
+// up.Definition: the "2.0" text, 2-space indented, without HTML escaping
+// or a trailing newline. up.Notes: what changed. up.Problems: what Parse
+// (and JSONSelectorProblems) refuse in the text, plus what 2.0 cannot
+// carry; empty means the text parses.
+```
+
+`UpgradeV1` returns `ErrNotV1` for a definition that declares another
+`schema_version`, `Parse`'s error when `Parse` refuses the input, and a
+`*ValidationError` (paths only) when a field the cloud engine reads
+(`scenarios[].steps[].request.headers`,
+`scenarios[].data_config.data_download_url`) has the wrong JSON type.
+Everything else comes back as notes or problems. The same input and
+options give the same bytes.
+
+The rules:
+
+- **Version and name.** `schema_version` becomes `"2.0"`; `name` and
+  `description` are kept.
+- **Constant load.** `virtual_users` is kept. `duration` and `ramp_up` are
+  kept when they are positive Go durations; v1 read anything else as 0, so
+  they are left out (without `duration` each virtual user runs once, as in
+  v1). With a `duration`, `stop_grace: "0s"` is added: v1 stopped every
+  virtual user when the duration ended.
+- **Staged load.** `stages` are kept, with `initial_virtual_users: 0`,
+  `ramp_down_grace: "0s"` and `stop_grace: "0s"` added. `virtual_users`,
+  `duration` and `ramp_up` next to `stages` changed nothing in v1 and are
+  left out. Stages whose targets are all 0 are not rewritten.
+- **Think time.** A scenario's or step's `think_time` is kept when it is a
+  positive Go duration and left out otherwise: v1 read `"1s-3s"` as 0,
+  while 2.0 reads it as a range.
+- **HTTP.** A positive `http_timeout` and `http_debug` are kept. An `http`
+  object is added with `follow_redirects: false` (v1 never followed a
+  redirect) and `connect_timeout` and `tls_handshake_timeout` set to the
+  request timeout (`http_timeout`, else `"30s"`), which alone bounded them
+  in v1.
+- **Success statuses.** `expected_statuses` lists every code from 200 to
+  499, which v1 counted as successful; without it 2.0 counts 200-399.
+- **Target.** `target.url` is kept; `target.idle_timeout`, which VoltTest
+  Cloud ignored in v1, is left out.
+- **v1-only keys.** `weights`, `report_type`, `cloud`, `api_key`,
+  `cloud_timeout`, `existing_test_id` and `skip_lookup` are left out. The
+  API key is never read into the output or a note.
+- **Scenarios.** `name`, `description` and `weight` are kept.
+  `auto_handle_cookies` is written: `true` stays, absent or `false`
+  becomes `false` (v1's default).
+- **Data.** A `data_config` without a source (`data_source`,
+  `data_content` or `data_download_url`) loaded nothing in v1 and is left
+  out, like the empty one SDK 1.x sends on every scenario. Otherwise
+  `data_source`, `data_content`, `data_format`, `has_header` and `mode`
+  are kept and `data_download_url` is left out (the backend sets it when
+  a run starts). An empty `mode` becomes `"sequential"`, with a note: v1
+  then read the first row on every iteration, which 2.0 cannot express. An
+  empty `data_format` stays empty, since v1 refused it, and `Parse`
+  reports it.
+- **Requests.** `method`, `url` and `body` are kept. `header` and
+  `headers` are merged into `headers` the way the backend merges them for
+  a v1 run: `headers` wins a clash, and of keys that differ only in case
+  the `headers` one is kept. A `Host` header is left out (v1 sent the
+  URL's host), and so is a request `timeout`, which v1 ignored.
+- **Validators.** Each `validate` entry becomes a check named after it.
+  `status_code` becomes `{"type": "status", "in": [N]}`. `json` becomes a
+  `json` check with `equals` (the expected value exactly as written, so a
+  19-digit number keeps its digits) or `is: "null"`, and `header` a
+  `header` check with `equals`; both get `on_fail: "fail"`, since a failed
+  v1 validator failed the request. A name used twice in a step gets a
+  ` (2)` suffix. An unknown validator type, a `status_code` without a
+  number, a `header` without a string and a `json` expecting an object or
+  array are problems at the validator, and no check is written.
+- **Extractors.** Each extractor gets `required: true` and
+  `on_fail: "fail"`: a v1 miss failed the request.
+- **Thresholds and regions.** `UpgradeOptions.Thresholds` become the
+  test's thresholds; v1 thresholds, which v1 ignored, are left out.
+  `UpgradeOptions.RegionConfig` replaces `region_config` when it is
+  non-nil.
+- **Problems.** What `Parse` and `JSONSelectorProblems` refuse in the
+  text, such as a relative URL, is reported, not fixed.
+
+Notes have a `path` (in the v1 text for converted and dropped values, in
+the 2.0 text for added ones), a `kind` (`converted`, `dropped` or
+`added`), a stable `code` and a `message` that never carries a value from
+the definition. They come in document order, then by code.
+
+| Code | Kind | Meaning |
+|---|---|---|
+| `unknown_key` | dropped | a key v1 ignored |
+| `no_effect` | dropped | a value that changed nothing in a v1 cloud run, a v2-only key included |
+| `wrong_type` | dropped | a loose value of the wrong JSON type, which v1 read as absent |
+| `duration_unread` | converted | a duration or think_time v1 read as 0, left out |
+| `stop_grace` | added | `stop_grace: "0s"` |
+| `initial_virtual_users` | added | `initial_virtual_users: 0` |
+| `ramp_down_grace` | added | `ramp_down_grace: "0s"` |
+| `v1_http` | added | the `http` object |
+| `expected_statuses` | added | `expected_statuses` 200-499 |
+| `cookies_off` | added | `auto_handle_cookies: false` where it was absent |
+| `cookie_jar` | converted | kept cookies follow domain, path, expiry and Secure rules in 2.0; v1 sent every kept cookie |
+| `data_defaults` | added | `mode: "sequential"` where it was empty |
+| `data_format_json` | converted | v1 cloud runs refused json data; 2.0 reads it |
+| `header_merged` | converted | `header` and `headers` merged |
+| `header_clash` | dropped | a header that differs from a kept one only in case |
+| `header_first_value` | converted | only a header's first value kept |
+| `host_header` | dropped | a `Host` header, which v1 never sent |
+| `validate_to_check` | converted | a validator became a check; v1 stopped at a step's first failed validator, 2.0 evaluates every check |
+| `json_null_expected` | converted | an expected null became `is: "null"` |
+| `json_equals_strict` | converted | v1 also matched `"42"` against 42, `"true"` against true and numbers only to float64 precision |
+| `name_deduped` | converted | a check renamed with a ` (N)` suffix |
+| `status_code_integer` | converted | an expected status with a fraction, cut as v1 cut it |
+| `status_outside_success` | converted | v1 failed a response outside 200-499 even when its validator passed; the 2.0 check passes it |
+| `extract_required` | converted | an extractor made required |
+| `extract_json_values` | converted | v1 wrote json values through float64 and took null as text; 2.0 writes the JSON value and misses on null |
+| `body_cap` | converted | 2.0 keeps 1 MiB of a body for checks and extractors; v1 read whole bodies |
+| `template_refs` | converted | v1 replaced an unset `${name}` with nothing and had no built-ins |
+
+Some 2.0 differences change only what a run reports, not a request or
+whether it succeeds, so nothing is written for them: request phase
+timings, iteration counts and durations, transport error names and the
+HTTP version counts, when a virtual user counts as active, that a request
+cut by the end of the run is not counted, and that a request that cannot
+be built is untimed.
+
+This v1 definition:
+
+```json
+{
+  "name": "Checkout",
+  "virtual_users": 10,
+  "duration": "1m",
+  "target": {"url": "https://shop.example.com", "idle_timeout": "30s"},
+  "scenarios": [
+    {
+      "name": "Buy",
+      "steps": [
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "url": "https://shop.example.com/api/login",
+            "body": "{\"email\":\"user@example.com\"}",
+            "header": {"Content-Type": "application/json"}
+          },
+          "validate": [{"name": "logged in", "type": "status_code", "expected": 200}],
+          "extract": [{"variable_name": "token", "selector": "data.token", "type": "json"}]
+        }
+      ]
+    }
+  ]
+}
+```
+
+upgrades to (`expected_statuses` on one line here; the text puts each
+code on its own line):
+
+```json
+{
+  "schema_version": "2.0",
+  "name": "Checkout",
+  "virtual_users": 10,
+  "duration": "1m",
+  "stop_grace": "0s",
+  "target": {"url": "https://shop.example.com"},
+  "scenarios": [
+    {
+      "name": "Buy",
+      "auto_handle_cookies": false,
+      "steps": [
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "url": "https://shop.example.com/api/login",
+            "body": "{\"email\":\"user@example.com\"}",
+            "headers": {"Content-Type": "application/json"}
+          },
+          "extract": [
+            {"variable_name": "token", "selector": "data.token", "type": "json", "required": true, "on_fail": "fail"}
+          ],
+          "checks": [{"name": "logged in", "type": "status", "in": [200]}]
+        }
+      ]
+    }
+  ],
+  "expected_statuses": [200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 235, 236, 237, 238, 239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270, 271, 272, 273, 274, 275, 276, 277, 278, 279, 280, 281, 282, 283, 284, 285, 286, 287, 288, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356, 357, 358, 359, 360, 361, 362, 363, 364, 365, 366, 367, 368, 369, 370, 371, 372, 373, 374, 375, 376, 377, 378, 379, 380, 381, 382, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 422, 423, 424, 425, 426, 427, 428, 429, 430, 431, 432, 433, 434, 435, 436, 437, 438, 439, 440, 441, 442, 443, 444, 445, 446, 447, 448, 449, 450, 451, 452, 453, 454, 455, 456, 457, 458, 459, 460, 461, 462, 463, 464, 465, 466, 467, 468, 469, 470, 471, 472, 473, 474, 475, 476, 477, 478, 479, 480, 481, 482, 483, 484, 485, 486, 487, 488, 489, 490, 491, 492, 493, 494, 495, 496, 497, 498, 499],
+  "http": {"follow_redirects": false, "connect_timeout": "30s", "tls_handshake_timeout": "30s"}
+}
+```
+
+with these notes (shown without their messages):
+
+```json
+[
+  {"path": "stop_grace", "kind": "added", "code": "stop_grace"},
+  {"path": "http", "kind": "added", "code": "v1_http"},
+  {"path": "expected_statuses", "kind": "added", "code": "expected_statuses"},
+  {"path": "target.idle_timeout", "kind": "dropped", "code": "no_effect"},
+  {"path": "scenarios[0].auto_handle_cookies", "kind": "added", "code": "cookies_off"},
+  {"path": "scenarios[0].steps[0].extract[0]", "kind": "converted", "code": "extract_json_values"},
+  {"path": "scenarios[0].steps[0].extract[0]", "kind": "converted", "code": "extract_required"},
+  {"path": "scenarios[0].steps[0].validate[0]", "kind": "converted", "code": "validate_to_check"},
+  {"path": "", "kind": "converted", "code": "body_cap"}
+]
+```
+
 ## Engine output
 
 The engine writes a result document at the end of a run and, on request,

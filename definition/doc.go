@@ -455,4 +455,14 @@
 // UnuploadedFileProblems report the files a run has no upload and no URL
 // for. All of them return nil for v1. The README section "VoltTest Cloud"
 // gives the paths and messages.
+//
+// # Upgrading v1
+//
+// UpgradeV1 turns a v1 definition into a "2.0" one that runs the way
+// VoltTest Cloud ran the v1 one. Where a 2.0 default differs, it writes
+// the v1 behaviour (redirects not followed, success statuses 200-499, no
+// stop grace, cookies off, required extractors) or notes what changes, and
+// it notes every key it leaves out. It returns the text, Notes with stable
+// codes, and Problems, empty when Parse accepts the text. The README
+// section "Upgrading a v1 definition" lists the rules and the codes.
 package definition
