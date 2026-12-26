@@ -525,6 +525,24 @@ type v1walker struct {
 	core      problemList
 	loose     []Problem
 	loosePats map[[2]string]int // {pattern, message} -> index in loose
+	// drops, when non-nil, records each key the rewrite drops (unknown or
+	// v2-only). It never changes the output.
+	drops *dropRecorder
+}
+
+// dropRecorder holds the first maxKept keys the v1 rewrite dropped and
+// counts the rest.
+type dropRecorder struct {
+	keys    []droppedKey
+	omitted int
+}
+
+// droppedKey is a key the v1 rewrite dropped: path is the canonical path
+// for a v2-only key and the key as written for an unknown one, under the
+// canonical path of its object.
+type droppedKey struct {
+	parent, path string
+	v2Only       bool
 }
 
 // elemProblem records a problem for element i of the array at path,
@@ -660,6 +678,17 @@ func (w *v1walker) object(raw json.RawMessage, t reflect.Type, path, pattern str
 	err := forEachMember(raw, func(key, quoted, val []byte) {
 		name, f, ok := fields.lookupFold(key)
 		if !ok || f.v2Only {
+			if w.drops != nil {
+				if len(w.drops.keys) >= maxKept {
+					w.drops.omitted++
+					return
+				}
+				dk := droppedKey{parent: path, path: joinKey(path, key)}
+				if ok {
+					dk.path, dk.v2Only = joinPath(path, name), true
+				}
+				w.drops.keys = append(w.drops.keys, dk)
+			}
 			return
 		}
 		// The v1 readers decode into value structs, where null is a no-op:

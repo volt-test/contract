@@ -100,15 +100,22 @@ func peekVersion(raw json.RawMessage) (v SchemaVersion, declared bool, err error
 }
 
 func parseV1(data []byte, declared bool) (*Definition, error) {
-	var w v1walker
+	d, _, err := readV1(data, declared, nil)
+	return d, err
+}
+
+// readV1 is parseV1 that also returns the rewritten document it decoded
+// and, when drops is non-nil, records the keys the rewrite dropped.
+func readV1(data []byte, declared bool, drops *dropRecorder) (*Definition, []byte, error) {
+	w := v1walker{drops: drops}
 	doc, _ := w.value(data, reflect.TypeOf(v1Wrapper{}), "", "", false)
 	if err := w.core.err(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	d := &Definition{}
 	wrapper := v1Wrapper{Definition: d}
 	if err := json.Unmarshal(doc, &wrapper); err != nil {
-		return nil, decodeError(err)
+		return nil, nil, decodeError(err)
 	}
 	if declared {
 		v := V1
@@ -116,7 +123,7 @@ func parseV1(data []byte, declared bool) (*Definition, error) {
 	}
 	d.APIKey = NewSecret(wrapper.APIKey)
 	d.V1TypeProblems = w.loose
-	return d, nil
+	return d, doc, nil
 }
 
 func parseV2(data []byte, version SchemaVersion) (*Definition, error) {
