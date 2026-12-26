@@ -1,6 +1,8 @@
 package definition
 
 import (
+	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -28,12 +30,12 @@ func TestV1DropRecorderLeavesParseUnchanged(t *testing.T) {
 			t.Fatal(err)
 		}
 		plain, plainDoc, err1 := readV1(data, false, nil)
-		var drops []droppedKey
+		var drops dropRecorder
 		withDrops, doc, err2 := readV1(data, false, &drops)
 		if (err1 == nil) != (err2 == nil) || !reflect.DeepEqual(plain, withDrops) || string(plainDoc) != string(doc) {
 			t.Errorf("%s: recording changed the result", f)
 		}
-		recorded += len(drops)
+		recorded += len(drops.keys)
 	}
 	if recorded == 0 {
 		t.Fatal("no key recorded; the recorder is not wired")
@@ -41,7 +43,7 @@ func TestV1DropRecorderLeavesParseUnchanged(t *testing.T) {
 }
 
 func TestV1DropRecorderPaths(t *testing.T) {
-	var drops []droppedKey
+	var drops dropRecorder
 	_, _, err := readV1([]byte(`{"name":"t","Bogus":1,"THRESHOLDS":[],"scenarios":[{"name":"s","steps":[{"name":"a","request":{"method":"GET","url":"u","Timeout":"1s","a.b":1}}]}]}`), false, &drops)
 	if err != nil {
 		t.Fatal(err)
@@ -52,7 +54,7 @@ func TestV1DropRecorderPaths(t *testing.T) {
 		{parent: "scenarios[0].steps[0].request", path: "scenarios[0].steps[0].request.timeout", v2Only: true},
 		{parent: "scenarios[0].steps[0].request", path: `scenarios[0].steps[0].request["a.b"]`},
 	}
-	if !reflect.DeepEqual(drops, want) {
+	if !reflect.DeepEqual(drops.keys, want) || drops.omitted != 0 {
 		t.Errorf("drops = %+v\nwant %+v", drops, want)
 	}
 }
@@ -82,6 +84,61 @@ func TestUnescapeHTML(t *testing.T) {
 	} {
 		if got := string(unescapeHTML([]byte(in))); got != want {
 			t.Errorf("unescapeHTML(%s) = %s, want %s", in, got, want)
+		}
+	}
+}
+
+func TestInlineExpectedStatuses(t *testing.T) {
+	for in, want := range map[string]string{
+		"{\n  \"expected_statuses\": [\n    200,\n    201\n  ],\n  \"a\": 1\n}": "{\n  \"expected_statuses\": [200, 201],\n  \"a\": 1\n}",
+		"{\n  \"a\": 1,\n  \"expected_statuses\": [\n    404\n  ]\n}":           "{\n  \"a\": 1,\n  \"expected_statuses\": [404]\n}",
+		"{\n  \"expected_statuses\": []\n}":                                     "{\n  \"expected_statuses\": []\n}",
+		"{\n  \"expected_statuses\": [\n    \"x\"\n  ]\n}":                      "{\n  \"expected_statuses\": [\n    \"x\"\n  ]\n}",
+		"{\n  \"s\": {\n    \"expected_statuses\": [\n      200\n    ]\n  }\n}": "{\n  \"s\": {\n    \"expected_statuses\": [\n      200\n    ]\n  }\n}",
+		"{\n  \"a\": \"\\n  \\\"expected_statuses\\\": [\\n    1\\n  ]\"\n}":    "{\n  \"a\": \"\\n  \\\"expected_statuses\\\": [\\n    1\\n  ]\"\n}",
+	} {
+		if got := string(inlineExpectedStatuses([]byte(in))); got != want {
+			t.Errorf("inlineExpectedStatuses(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// TestInlineExpectedStatusesKeepsValue: on every v1 fixture the text is
+// the encoder's 2-space indent of the same compact JSON with only the
+// expected_statuses array folded onto one line, and folding again changes
+// nothing.
+func TestInlineExpectedStatusesKeepsValue(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join("..", "testdata", "v1", "*", "*.json"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("fixtures: %v (%d)", err, len(files))
+	}
+	for _, f := range files {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		up, err := UpgradeV1(data, UpgradeOptions{})
+		if err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		var compact, indented bytes.Buffer
+		if err := json.Compact(&compact, up.Definition); err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		if err := json.Indent(&indented, compact.Bytes(), "", "  "); err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Equal(indented.Bytes(), up.Definition) {
+			t.Errorf("%s: nothing folded", f)
+		}
+		if got := inlineExpectedStatuses(indented.Bytes()); !bytes.Equal(got, up.Definition) {
+			t.Errorf("%s: the text is not the folded indent of its own value", f)
+		}
+		if again := inlineExpectedStatuses(up.Definition); !bytes.Equal(again, up.Definition) {
+			t.Errorf("%s: folding is not idempotent", f)
+		}
+		if !bytes.Contains(up.Definition, []byte("\n  \"expected_statuses\": [200, 201, ")) {
+			t.Errorf("%s: expected_statuses not on one line", f)
 		}
 	}
 }

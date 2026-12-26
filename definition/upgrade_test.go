@@ -327,10 +327,95 @@ func TestUpgradeV1Target(t *testing.T) {
 	eq(t, "target", out(t, up)["target"], map[string]any{"url": "https://x/"})
 	requireNote(t, up, "target.idle_timeout", "no_effect")
 
+	requireNoNote(t, up, "target_url_missing")
+
 	up = upgrade(t, v1Def(`"target":{"idle_timeout":"30s"}`, "", ""))
 	requireParses(t, up)
 	if _, ok := out(t, up)["target"]; ok {
 		t.Errorf("empty target written:\n%s", up.Definition)
+	}
+	requireNote(t, up, "target.url", "target_url_missing")
+}
+
+// TestUpgradeV1TargetURLMissing: v1 cloud runs refused a test without
+// target.url, while 2.0 runs it; the upgrade is still allowed, with a note.
+func TestUpgradeV1TargetURLMissing(t *testing.T) {
+	for _, top := range []string{"", `"target":{}`, `"target":{"url":""}`, `"target":null`} {
+		up := upgrade(t, v1Def(top, "", ""))
+		requireParses(t, up)
+		requireNote(t, up, "target.url", "target_url_missing")
+		for _, n := range up.Notes {
+			if n.Code == "target_url_missing" && n.Kind != "converted" {
+				t.Errorf("%q: kind %s", top, n.Kind)
+			}
+		}
+	}
+}
+
+// TestUpgradeV1JSONWildcard: v1 read [*] in a json extractor's selector as
+// part of a key, so the extractor always missed; 2.0 reads it as a
+// wildcard. The upgrade is still allowed, with a note.
+func TestUpgradeV1JSONWildcard(t *testing.T) {
+	for _, sel := range []string{"items[*].id", "$.items[*].id", "a[*].b[*]"} {
+		up := upgrade(t, v1Def("", "", `"extract":[{"variable_name":"x","selector":"`+sel+`","type":"json"}]`))
+		requireParses(t, up)
+		requireNote(t, up, "scenarios[0].steps[0].extract[0].selector", "json_wildcard")
+		for _, n := range up.Notes {
+			if n.Code == "json_wildcard" && (n.Kind != "converted" || strings.Contains(n.Message, sel)) {
+				t.Errorf("%s: note %+v", sel, n)
+			}
+		}
+		eq(t, "selector", at(firstStep(out(t, up)), "extract", 0, "selector"), sel)
+	}
+	for _, step := range []string{
+		`"extract":[{"variable_name":"x","selector":"items[0].id","type":"json"}]`,
+		`"extract":[{"variable_name":"x","selector":"$[0].id","type":"json"}]`,
+		`"extract":[{"variable_name":"x","selector":"a[*]","type":"header"}]`,
+		`"extract":[{"variable_name":"x","selector":"a[*]","type":"regex"}]`,
+	} {
+		requireNoNote(t, upgrade(t, v1Def("", "", step)), "json_wildcard")
+	}
+}
+
+// TestUpgradeV1JSONRootIndex: v1 read a json extractor selector that starts
+// with $[ as a key name and could not read an array document, so the
+// extractor always missed; 2.0 indexes the document. The upgrade is still
+// allowed, with a note.
+func TestUpgradeV1JSONRootIndex(t *testing.T) {
+	for _, tc := range []struct {
+		sel      string
+		wildcard bool
+	}{
+		{"$[0].id", false},
+		{"$[0]", false},
+		{"$[12].a.b[1]", false},
+		{"$[*]", true},
+		{"$[*].id", true},
+		{"$[0].a[*].b", true},
+	} {
+		up := upgrade(t, v1Def("", "", `"extract":[{"variable_name":"x","selector":"`+tc.sel+`","type":"json"}]`))
+		requireParses(t, up)
+		const path = "scenarios[0].steps[0].extract[0].selector"
+		requireNote(t, up, path, "json_root_index")
+		if got := hasNote(up, path, "json_wildcard"); got != tc.wildcard {
+			t.Errorf("%s: json_wildcard note %v, want %v", tc.sel, got, tc.wildcard)
+		}
+		for _, n := range up.Notes {
+			if n.Code == "json_root_index" && (n.Kind != "converted" || strings.Contains(n.Message, tc.sel)) {
+				t.Errorf("%s: note %+v", tc.sel, n)
+			}
+		}
+		eq(t, "selector", at(firstStep(out(t, up)), "extract", 0, "selector"), tc.sel)
+	}
+	for _, step := range []string{
+		`"extract":[{"variable_name":"x","selector":"$.items[0].id","type":"json"}]`,
+		`"extract":[{"variable_name":"x","selector":"items[0].id","type":"json"}]`,
+		`"extract":[{"variable_name":"x","selector":"$.a[*]","type":"json"}]`,
+		`"extract":[{"variable_name":"x","selector":"$[0]","type":"header"}]`,
+		`"extract":[{"variable_name":"x","selector":"$[0]","type":"regex"}]`,
+		`"validate":[{"type":"json","selector":"$.a","expected":1}]`,
+	} {
+		requireNoNote(t, upgrade(t, v1Def("", "", step)), "json_root_index")
 	}
 }
 
@@ -687,6 +772,73 @@ func TestUpgradeV1DroppedKeys(t *testing.T) {
 	}
 }
 
+// TestUpgradeV1OmittedKeys: past the recorder's cap, one omitted_keys note
+// stands for the dropped keys it does not name.
+func TestUpgradeV1OmittedKeys(t *testing.T) {
+	keys := func(n int) string {
+		var b strings.Builder
+		for i := 0; i < n; i++ {
+			if i > 0 {
+				b.WriteByte(',')
+			}
+			b.WriteString(`"k` + strconv.Itoa(i) + `":1`)
+		}
+		return b.String()
+	}
+	count := func(up *definition.Upgrade, code string) int {
+		n := 0
+		for _, nt := range up.Notes {
+			if nt.Code == code {
+				n++
+			}
+		}
+		return n
+	}
+	up := upgrade(t, v1Def(keys(definition.MaxKeptForTest), "", ""))
+	eq(t, "unknown_key notes", count(up, "unknown_key"), definition.MaxKeptForTest)
+	requireNoNote(t, up, "omitted_keys")
+
+	up = upgrade(t, v1Def(keys(definition.MaxKeptForTest+1), "", ""))
+	requireParses(t, up)
+	eq(t, "unknown_key notes", count(up, "unknown_key"), definition.MaxKeptForTest)
+	eq(t, "omitted_keys notes", count(up, "omitted_keys"), 1)
+	requireNote(t, up, "", "omitted_keys")
+	for _, n := range up.Notes {
+		if n.Code == "omitted_keys" && (n.Kind != "dropped" || strings.Contains(n.Message, "k1000")) {
+			t.Errorf("note %+v", n)
+		}
+	}
+}
+
+// TestUpgradeV1ExpectedStatusesOneLine: the text writes expected_statuses
+// on one line and every other value as the indented encoder does.
+func TestUpgradeV1ExpectedStatusesOneLine(t *testing.T) {
+	codes := make([]string, 0, 300)
+	for c := 200; c <= 499; c++ {
+		codes = append(codes, strconv.Itoa(c))
+	}
+	line := `  "expected_statuses": [` + strings.Join(codes, ", ") + `],` + "\n"
+	// The key also appears in a name, a body, a header key and a header
+	// value, which stay as they are.
+	in := v1Def(`"target":{"url":"https://x/"}`, `"description":"\"expected_statuses\": [1, 2]"`,
+		`"request":{"method":"POST","url":"https://x/","body":"{\n  \"expected_statuses\": [\n    1\n  ]\n}","headers":{"expected_statuses":"[1,\n 2]","Content-Type":"application/json"}}`)
+	in = strings.Replace(in, `"name":"t"`, `"name":"expected_statuses: [200]"`, 1)
+	up := upgrade(t, in)
+	requireParses(t, up)
+	text := string(up.Definition)
+	if strings.Count(text, line) != 1 {
+		t.Fatalf("expected_statuses is not on one line:\n%s", text)
+	}
+	if n := strings.Count(text, "\n  \"expected_statuses\""); n != 1 {
+		t.Errorf("%d top-level expected_statuses keys", n)
+	}
+	m := out(t, up)
+	eq(t, "name", m["name"], "expected_statuses: [200]")
+	eq(t, "description", at(m, "scenarios", 0, "description"), `"expected_statuses": [1, 2]`)
+	eq(t, "body", at(firstStep(m), "request", "body"), "{\n  \"expected_statuses\": [\n    1\n  ]\n}")
+	eq(t, "header", at(firstStep(m), "request", "headers", "expected_statuses"), "[1,\n 2]")
+}
+
 func TestUpgradeV1Errors(t *testing.T) {
 	base := v1Def("", "", "")
 	for _, v := range []string{`"2.0"`, `"9.0"`, `"2.5"`} {
@@ -796,6 +948,7 @@ func TestUpgradeV1NoteOrder(t *testing.T) {
 		"stop_grace stop_grace",
 		"http v1_http",
 		"expected_statuses expected_statuses",
+		"target.url target_url_missing",
 		"scenarios[0].auto_handle_cookies cookies_off",
 		"scenarios[0].steps[0].validate[0] json_equals_strict",
 		"scenarios[0].steps[0].validate[0] validate_to_check",

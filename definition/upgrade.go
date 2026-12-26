@@ -23,9 +23,9 @@ type UpgradeOptions struct {
 }
 
 // UpgradeNote is one change UpgradeV1 made. Path locates the value in the
-// v1 text for converted and dropped notes and in the "2.0" text for added
-// ones; Code is stable (see the README section "Upgrading a v1
-// definition").
+// v1 text for converted and dropped notes (where it would be, if absent)
+// and in the "2.0" text for added ones; "" is the whole definition. Code
+// is stable (see the README section "Upgrading a v1 definition").
 type UpgradeNote struct {
 	Path    string `json:"path"`
 	Kind    string `json:"kind"`    // "converted", "dropped" or "added"
@@ -35,8 +35,9 @@ type UpgradeNote struct {
 
 // Upgrade is the result of UpgradeV1.
 type Upgrade struct {
-	// Definition is the "2.0" text: 2-space indented JSON without HTML
-	// escaping or a trailing newline.
+	// Definition is the "2.0" text: 2-space indented JSON, with
+	// expected_statuses on one line, without HTML escaping or a trailing
+	// newline.
 	Definition []byte
 	// Notes are in document order, then by code.
 	Notes []UpgradeNote
@@ -88,6 +89,10 @@ var noteTexts = map[string]noteText{
 	"extract_required":       {noteConverted, "Made required with on_fail fail: a miss failed the request in 1.x, while a 2.0 extractor that is not required never fails. A miss now also fails the run."},
 	"extract_json_values":    {noteConverted, "1.x wrote numbers through float64 (large ones in exponent form), objects and arrays in Go syntax and a JSON null as text; 2.0 writes the JSON value as it is and treats null as a miss."},
 	"body_cap":               {noteConverted, "2.0 keeps the first 1 MiB of a response body for checks and extractors; 1.x read whole bodies."},
+	"target_url_missing":     {noteConverted, "1.x cloud runs refused a test without a target URL, so this test never ran there; 2.0 runs it against the absolute URLs of its steps."},
+	"json_wildcard":          {noteConverted, "1.x read [*] in this selector as part of a key name, so the extractor always missed and failed the request; 2.0 reads [*] as every element of an array."},
+	"json_root_index":        {noteConverted, "1.x read the index after $ at the start of this selector as part of a key name and could not read a document that is an array, so the extractor always missed and failed the request; 2.0 reads it as an index into a document that is an array."},
+	"omitted_keys":           {noteDropped, "Left out: more keys than the notes name. Past the first 1000, the keys 1.x ignored or that changed nothing in 1.x cloud runs are not listed one by one."},
 	"template_refs":          {noteConverted, "1.x replaced a ${name} reference with its variable, or with nothing when it was unset, and had no built-ins. 2.0 sends a reference to an unknown name as written and fills built-ins such as ${uuid}, ${env.NAME} and ${expr: ...}."},
 }
 
@@ -143,7 +148,7 @@ func UpgradeV1(data []byte, opts UpgradeOptions) (*Upgrade, error) {
 	if err := CheckSupported(version, SupportedSchemaVersions()); err != nil {
 		return nil, err
 	}
-	var drops []droppedKey
+	var drops dropRecorder
 	d, doc, err := readV1(data, declared, &drops)
 	if err != nil {
 		return nil, err
@@ -151,7 +156,7 @@ func UpgradeV1(data []byte, opts UpgradeOptions) (*Upgrade, error) {
 	if ps := d.V1TypeProblemsIn(v1CloudReads); len(ps) > 0 {
 		return nil, &ValidationError{Problems: ps}
 	}
-	u := &upgrader{drops: drops, present: topKeys(doc)}
+	u := &upgrader{drops: drops.keys, omitted: drops.omitted > 0, present: topKeys(doc)}
 	// A second decode of the same document with the same key rules gives
 	// each validator's expected value as written.
 	_ = json.Unmarshal(doc, &u.raw)
@@ -186,6 +191,7 @@ type upgrader struct {
 	notes    []UpgradeNote
 	problems []Problem
 	drops    []droppedKey
+	omitted  bool            // the recorder dropped keys beyond drops
 	present  map[string]bool // canonical top-level keys in the rewritten document
 	raw      v1RawDoc
 	bodyCap  bool
@@ -339,6 +345,9 @@ func (u *upgrader) convert(d *Definition, opts UpgradeOptions) *Definition {
 			u.note("target.idle_timeout", "no_effect")
 		}
 	}
+	if out.Target == nil {
+		u.note("target.url", "target_url_missing")
+	}
 	for _, k := range v1OnlyTopKeys {
 		if u.present[k] {
 			u.note(k, "no_effect")
@@ -353,6 +362,9 @@ func (u *upgrader) convert(d *Definition, opts UpgradeOptions) *Definition {
 	}
 	if u.template {
 		u.note("", "template_refs")
+	}
+	if u.omitted {
+		u.note("", "omitted_keys")
 	}
 
 	for _, s := range opts.Thresholds {
@@ -468,6 +480,12 @@ func (u *upgrader) step(stp string, i, j int, st Step) Step {
 		switch e.Type {
 		case "json":
 			u.note(ep, "extract_json_values")
+			if strings.Contains(e.Selector, "[*]") {
+				u.note(ep+".selector", "json_wildcard")
+			}
+			if strings.HasPrefix(e.Selector, "$[") {
+				u.note(ep+".selector", "json_root_index")
+			}
 			u.bodyCap = true
 		case "regex", "html":
 			u.bodyCap = true
@@ -658,7 +676,8 @@ func (u *upgrader) headers(rp string, r Request) map[string]HeaderValues {
 }
 
 // marshalUpgrade writes the "2.0" text. Request.MarshalJSON escapes <, >
-// and & itself whatever the encoder says, so those escapes are undone.
+// and & itself whatever the encoder says, so those escapes are undone; the
+// 300 codes of expected_statuses go on one line.
 func marshalUpgrade(d *Definition) ([]byte, error) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
@@ -667,7 +686,41 @@ func marshalUpgrade(d *Definition) ([]byte, error) {
 	if err := enc.Encode(d); err != nil {
 		return nil, err
 	}
-	return unescapeHTML(bytes.TrimRight(buf.Bytes(), "\n")), nil
+	return inlineExpectedStatuses(unescapeHTML(bytes.TrimRight(buf.Bytes(), "\n"))), nil
+}
+
+// inlineExpectedStatuses writes the top-level expected_statuses array of
+// 2-space indented text on one line, as [200, 201, ...]. The indented
+// encoder escapes every newline inside a string, so the key's line at
+// exactly two spaces is the top-level key; an array of anything but
+// integers is left as it is.
+func inlineExpectedStatuses(b []byte) []byte {
+	key := []byte("\n  \"expected_statuses\": [")
+	i := bytes.Index(b, key)
+	if i < 0 {
+		return b
+	}
+	start := i + len(key)
+	end := bytes.IndexByte(b[start:], ']')
+	if end < 0 {
+		return b
+	}
+	end += start
+	items := bytes.Split(b[start:end], []byte(","))
+	out := make([]byte, 0, len(b))
+	out = append(out, b[:start]...)
+	for n, item := range items {
+		item = bytes.TrimSpace(item)
+		if len(item) == 0 || len(bytes.Trim(item, "0123456789")) > 0 {
+			return b
+		}
+		if n > 0 {
+			out = append(out, ", "...)
+		}
+		out = append(out, item...)
+	}
+	out = append(out, b[end:]...)
+	return out
 }
 
 // unescapeHTML turns the \u003c, \u003e and \u0026 escapes encoding/json

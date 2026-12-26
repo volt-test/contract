@@ -31,6 +31,12 @@
       "message": "Added with every code from 200 to 499: 1.x counted those responses as successful, while 2.0 would count only 200-399. A step's status check still decides for its own step."
     },
     {
+      "path": "target.url",
+      "kind": "converted",
+      "code": "target_url_missing",
+      "message": "1.x cloud runs refused a test without a target URL, so this test never ran there; 2.0 runs it against the absolute URLs of its steps."
+    },
+    {
       "path": "scenarios[0].load",
       "kind": "dropped",
       "code": "no_effect",

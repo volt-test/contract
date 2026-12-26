@@ -1712,7 +1712,8 @@ that runs the test.
 that runs the way VoltTest Cloud ran the v1 one. Where a 2.0 default
 differs from v1, the v1 behaviour is written explicitly when 2.0 can
 express it; otherwise a note says what changes. Every key left out is
-noted, so nothing is dropped silently.
+noted (past 1000 of them, one `omitted_keys` note stands for the rest),
+so nothing is dropped silently.
 
 ```go
 up, err := definition.UpgradeV1(data, definition.UpgradeOptions{
@@ -1720,10 +1721,10 @@ up, err := definition.UpgradeV1(data, definition.UpgradeOptions{
 	Thresholds:   []string{"p95 < 500ms"}, // appended as written
 	RegionConfig: regions,                 // replaces region_config when non-nil
 })
-// up.Definition: the "2.0" text, 2-space indented, without HTML escaping
-// or a trailing newline. up.Notes: what changed. up.Problems: what Parse
-// (and JSONSelectorProblems) refuse in the text, plus what 2.0 cannot
-// carry; empty means the text parses.
+// up.Definition: the "2.0" text, 2-space indented with expected_statuses
+// on one line, without HTML escaping or a trailing newline. up.Notes: what
+// changed. up.Problems: what Parse (and JSONSelectorProblems) refuse in
+// the text, plus what 2.0 cannot carry; empty means the text parses.
 ```
 
 `UpgradeV1` returns `ErrNotV1` for a definition that declares another
@@ -1758,7 +1759,9 @@ The rules:
 - **Success statuses.** `expected_statuses` lists every code from 200 to
   499, which v1 counted as successful; without it 2.0 counts 200-399.
 - **Target.** `target.url` is kept; `target.idle_timeout`, which VoltTest
-  Cloud ignored in v1, is left out.
+  Cloud ignored in v1, is left out. A definition without `target.url` is
+  upgraded with a note: VoltTest Cloud refused it in v1, so it never ran,
+  while 2.0 runs it against the absolute URLs of its steps.
 - **v1-only keys.** `weights`, `report_type`, `cloud`, `api_key`,
   `cloud_timeout`, `existing_test_id` and `skip_lookup` are left out. The
   API key is never read into the output or a note.
@@ -1789,7 +1792,11 @@ The rules:
   number, a `header` without a string and a `json` expecting an object or
   array are problems at the validator, and no check is written.
 - **Extractors.** Each extractor gets `required: true` and
-  `on_fail: "fail"`: a v1 miss failed the request.
+  `on_fail: "fail"`: a v1 miss failed the request. A `json` selector with
+  `[*]` is kept with a note: v1 read `[*]` as part of a key name, so the
+  extractor always missed, while 2.0 reads it as a wildcard. So is one
+  that starts with `$[`: v1 read `$[N]` as a key name and could not read
+  an array document, while 2.0 indexes the document.
 - **Thresholds and regions.** `UpgradeOptions.Thresholds` become the
   test's thresholds; v1 thresholds, which v1 ignored, are left out.
   `UpgradeOptions.RegionConfig` replaces `region_config` when it is
@@ -1797,8 +1804,9 @@ The rules:
 - **Problems.** What `Parse` and `JSONSelectorProblems` refuse in the
   text, such as a relative URL, is reported, not fixed.
 
-Notes have a `path` (in the v1 text for converted and dropped values, in
-the 2.0 text for added ones), a `kind` (`converted`, `dropped` or
+Notes have a `path` (in the v1 text for converted and dropped values, or
+where an absent one would be; in the 2.0 text for added ones; `""` for
+the whole definition), a `kind` (`converted`, `dropped` or
 `added`), a stable `code` and a `message` that never carries a value from
 the definition. They come in document order, then by code.
 
@@ -1831,6 +1839,10 @@ the definition. They come in document order, then by code.
 | `extract_json_values` | converted | v1 wrote json values through float64 and took null as text; 2.0 writes the JSON value and misses on null |
 | `body_cap` | converted | 2.0 keeps 1 MiB of a body for checks and extractors; v1 read whole bodies |
 | `template_refs` | converted | v1 replaced an unset `${name}` with nothing and had no built-ins |
+| `target_url_missing` | converted | no `target.url`: v1 cloud runs refused the test, 2.0 runs it with the steps' absolute URLs |
+| `json_wildcard` | converted | a `json` extractor selector with `[*]`, which v1 read as part of a key and always missed; 2.0 reads it as a wildcard |
+| `json_root_index` | converted | a `json` extractor selector starting with `$[`, which v1 read as a key and always missed; 2.0 indexes a document that is an array |
+| `omitted_keys` | dropped | more than 1000 keys left out; the notes name the first 1000 |
 
 Some 2.0 differences change only what a run reports, not a request or
 whether it succeeds, so nothing is written for them: request phase
@@ -1868,8 +1880,7 @@ This v1 definition:
 }
 ```
 
-upgrades to (`expected_statuses` on one line here; the text puts each
-code on its own line):
+upgrades to (the text writes `expected_statuses` on one line, as here):
 
 ```json
 {

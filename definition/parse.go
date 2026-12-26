@@ -106,7 +106,7 @@ func parseV1(data []byte, declared bool) (*Definition, error) {
 
 // readV1 is parseV1 that also returns the rewritten document it decoded
 // and, when drops is non-nil, records the keys the rewrite dropped.
-func readV1(data []byte, declared bool, drops *[]droppedKey) (*Definition, []byte, error) {
+func readV1(data []byte, declared bool, drops *dropRecorder) (*Definition, []byte, error) {
 	w := v1walker{drops: drops}
 	doc, _ := w.value(data, reflect.TypeOf(v1Wrapper{}), "", "", false)
 	if err := w.core.err(); err != nil {
