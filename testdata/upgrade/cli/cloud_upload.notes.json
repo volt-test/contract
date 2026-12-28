@@ -40,7 +40,7 @@
       "path": "scenarios[0].auto_handle_cookies",
       "kind": "converted",
       "code": "cookie_jar",
-      "message": "1.x sent every cookie it kept with every request; 2.0 follows each cookie's domain, path, expiry and Secure rules."
+      "message": "1.x sent every cookie it kept with every request, in every scenario, for as long as the virtual user ran; 2.0 follows each cookie's domain, path, expiry and Secure rules, and every iteration starts with no cookies unless its scenario has a once_per_vu step."
     },
     {
       "path": "scenarios[0].steps[0].extract[0]",
@@ -70,7 +70,7 @@
       "path": "",
       "kind": "converted",
       "code": "template_refs",
-      "message": "1.x replaced a ${name} reference with its variable, or with nothing when it was unset, and had no built-ins. 2.0 sends a reference to an unknown name as written and fills built-ins such as ${uuid}, ${env.NAME} and ${expr: ...}."
+      "message": "1.x replaced a ${name} reference with its variable, or with nothing when it was unset, and had no built-ins. 2.0 sends a reference to an unknown name as written and fills built-ins such as ${uuid}, ${env.NAME} and ${expr: ...}. A value extracted in an earlier iteration, or extracted or read from a data file by another scenario, is unset in 2.0."
     }
   ],
   "problems": []

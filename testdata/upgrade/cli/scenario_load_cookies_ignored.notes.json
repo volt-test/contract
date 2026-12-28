@@ -64,7 +64,7 @@
       "path": "scenarios[0].auto_handle_cookies",
       "kind": "converted",
       "code": "cookie_jar",
-      "message": "1.x sent every cookie it kept with every request; 2.0 follows each cookie's domain, path, expiry and Secure rules."
+      "message": "1.x sent every cookie it kept with every request, in every scenario, for as long as the virtual user ran; 2.0 follows each cookie's domain, path, expiry and Secure rules, and every iteration starts with no cookies unless its scenario has a once_per_vu step."
     },
     {
       "path": "scenarios[0].data_config.data_format",

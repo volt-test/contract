@@ -124,7 +124,7 @@
       "path": "",
       "kind": "converted",
       "code": "template_refs",
-      "message": "1.x replaced a ${name} reference with its variable, or with nothing when it was unset, and had no built-ins. 2.0 sends a reference to an unknown name as written and fills built-ins such as ${uuid}, ${env.NAME} and ${expr: ...}."
+      "message": "1.x replaced a ${name} reference with its variable, or with nothing when it was unset, and had no built-ins. 2.0 sends a reference to an unknown name as written and fills built-ins such as ${uuid}, ${env.NAME} and ${expr: ...}. A value extracted in an earlier iteration, or extracted or read from a data file by another scenario, is unset in 2.0."
     }
   ],
   "problems": []
