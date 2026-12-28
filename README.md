@@ -542,9 +542,10 @@ whose extractors keep the v1 rules.
 - `random` draws one candidate with the virtual user's own random
   generator, so virtual users draw independently of each other.
 - `all` takes every candidate as a JSON array, such as `[3,7,9]`.
-- `pick: all` keeps the whole list in each virtual user's variables until
-  the variable is next assigned; a large list at a high virtual-user count
-  costs memory.
+- `pick: all` keeps the whole list in the virtual user's variables until
+  the iteration ends, and between iterations on a
+  [`once_per_vu`](#once-per-vu-steps) step; a large list at a high
+  virtual-user count costs memory.
 
 **Hits and misses on `json`.** A JSON `null` is a miss and assigns `""`.
 A JSON `""` is a hit. **Candidates** are the values `pick` chooses from:
@@ -1055,6 +1056,12 @@ before they stop:
 }]
 ```
 
+- **Each iteration is a new visitor.** In schema_version 2.x an iteration
+  starts with no cookies from earlier responses, and with the setup globals
+  and the preset `vars` as its only variables: nothing an earlier iteration
+  or another scenario received, extracted or read from a data file is left.
+  The exception is a scenario with a [`once_per_vu`](#once-per-vu-steps)
+  step. v1 keeps both for as long as the virtual user runs.
 - **Preset cookies.** A scenario's cookie replaces the test's of the
   same name, and a step's replaces both. How preset cookies interact with
   the cookie jar, a step's `Cookie` header and `clear_cookies`, and which
@@ -1070,10 +1077,12 @@ before they stop:
   the resolved value when it sends the request. CR, LF and NUL are
   refused anywhere. An empty value is allowed. The published schema lets
   a value with a `${expr:` through whole.
-- **`clear_cookies: true`** on a step drops the cookies the virtual user
-  kept from earlier responses before that step's request. `Parse` refuses
-  it in a scenario with `auto_handle_cookies: false`, where it has no
-  effect.
+- **`clear_cookies: true`** on a step drops the scenario's cookies from
+  earlier responses before that step's request. A scenario without a
+  `once_per_vu` step does not need it to start an iteration fresh. In a
+  scenario with one it also drops the cookies kept from earlier
+  iterations. `Parse` refuses it in a scenario with
+  `auto_handle_cookies: false`, where it has no effect.
 - **`auto_handle_cookies`** is on by default for schema_version 2.x;
   `auto_handle_cookies: false` opts out. v1 keeps it off unless set. An
   explicit `false` survives when a parsed definition is marshalled again,
@@ -1081,12 +1090,12 @@ before they stop:
 - **Variables** have the lowest precedence: a CSV column, an extracted
   value (setup globals included) or a built-in variable of the same name
   wins over a var. So a var named like an extractor's `variable_name` is
-  a default until the value is extracted. A scenario's var replaces the
-  test's of the same name. A name is ASCII letters, digits, `_` and `-`
-  (no `.`, so no name looks like `${env.NAME}`); `env` and `fake` are
-  reserved for the `${env.NAME}` and `${fake.NAME}` built-ins. A value may
-  contain `${...}` references; when they resolve is defined by the
-  engine.
+  a default, in each iteration, until the value is extracted. A scenario's
+  var replaces the test's of the same name. A name is ASCII letters,
+  digits, `_` and `-` (no `.`, so no name looks like `${env.NAME}`); `env`
+  and `fake` are reserved for the `${env.NAME}` and `${fake.NAME}`
+  built-ins. A value may contain `${...}` references; when they resolve is
+  defined by the engine.
 - `{}` reads as absent at every level.
 
 `cookies`, `clear_cookies` and `vars` joined schema_version "2.0" while
@@ -1153,14 +1162,15 @@ run its load scenario once.)
   read-only, and readable as `${name}` by every load virtual user and by
   the teardown scenarios. A later setup scenario sees the globals of the
   earlier ones.
-- **Precedence.** A CSV column, then an extracted value (a global or one
-  the virtual user extracted itself), then a built-in variable, then
-  [`vars`](#cookies-and-variables) (a scenario's before the test's), which
-  lose to all of these. A CSV column named like a global shadows it, in
-  the virtual user that reads that row only. A setup extractor named like
-  a built-in (such as `vu_id`, `iteration` or `scenario`) overrides that
-  built-in in every load virtual user, since extracted variables win over
-  built-ins; this is allowed but best avoided.
+- **Precedence.** A CSV column, then an extracted value (a global, one
+  this iteration of the scenario extracted, or one its
+  [`once_per_vu`](#once-per-vu-steps) steps keep), then a built-in
+  variable, then [`vars`](#cookies-and-variables) (a scenario's before the
+  test's), which lose to all of these. A CSV column named like a global
+  shadows it, in the iteration that reads that row only. A setup extractor
+  named like a built-in (such as `vu_id`, `iteration` or `scenario`)
+  overrides that built-in in every load virtual user, since extracted
+  variables win over built-ins; this is allowed but best avoided.
 - **Setup failure.** When a setup step fails (a `fail` or `abort` check
   that fails, a required extractor that misses, a transport error or an
   unexpected status), the run fails before the load starts, and neither
@@ -1201,9 +1211,10 @@ preview.
 ## Once-per-VU steps
 
 A step with `"once_per_vu": true` runs on a virtual user's first
-iteration of its scenario only, typically a login. The variables it
-extracts stay set, and the virtual user's later iterations of that
-scenario skip the step and keep using them.
+iteration of its scenario only, typically a login. The virtual user's
+later iterations of that scenario skip the step and keep the variables it
+extracted and the scenario's cookies, so a virtual user that logged in
+once stays logged in.
 
 ```json
 "steps": [
@@ -1241,9 +1252,13 @@ scenario skip the step and keep using them.
   extractors](#required-extractors)), so they see `""`, never a stale
   value. A failing `record` check alone does not make the step run
   again.
-- **Variables.** Later iterations never reset the step's variables. A
-  CSV column or another extractor with the same name still overwrites
-  them, as it would any variable.
+- **What is kept.** For each virtual user, a scenario with a once step
+  keeps all its cookies and the variables its once steps set (what they
+  extract, and the `var` of a `foreach`), from its first iteration on,
+  while a once step is still being retried too. Its other variables, setup
+  globals aside, start unset in every iteration, and no other scenario sees
+  any of it. A CSV column or another extractor with the same name still
+  overwrites a kept variable, and the newer value is then the one kept.
 - **Results.** The step's requests count in every total (including
   `rps`), in `check_rate` and in thresholds, under the step's own name.
   `iteration_duration` leaves out the step's time, its `think_time`
@@ -1822,7 +1837,7 @@ the definition. They come in document order, then by code.
 | `v1_http` | added | the `http` object |
 | `expected_statuses` | added | `expected_statuses` 200-499 |
 | `cookies_off` | added | `auto_handle_cookies: false` where it was absent |
-| `cookie_jar` | converted | kept cookies follow domain, path, expiry and Secure rules in 2.0; v1 sent every kept cookie |
+| `cookie_jar` | converted | kept cookies follow domain, path, expiry and Secure rules in 2.0 and last one iteration, unless the scenario has a `once_per_vu` step; v1 sent every kept cookie in every scenario for as long as the virtual user ran |
 | `data_defaults` | added | `mode: "sequential"` where it was empty |
 | `data_format_json` | converted | v1 cloud runs refused json data; 2.0 reads it |
 | `header_merged` | converted | `header` and `headers` merged |
@@ -1838,7 +1853,7 @@ the definition. They come in document order, then by code.
 | `extract_required` | converted | an extractor made required |
 | `extract_json_values` | converted | v1 wrote json values through float64 and took null as text; 2.0 writes the JSON value and misses on null |
 | `body_cap` | converted | 2.0 keeps 1 MiB of a body for checks and extractors; v1 read whole bodies |
-| `template_refs` | converted | v1 replaced an unset `${name}` with nothing and had no built-ins |
+| `template_refs` | converted | v1 replaced an unset `${name}` with nothing and had no built-ins; a value from an earlier iteration, or that another scenario extracted or read from a data file, is unset in 2.0 |
 | `target_url_missing` | converted | no `target.url`: v1 cloud runs refused the test, 2.0 runs it with the steps' absolute URLs |
 | `json_wildcard` | converted | a `json` extractor selector with `[*]`, which v1 read as part of a key and always missed; 2.0 reads it as a wildcard |
 | `json_root_index` | converted | a `json` extractor selector starting with `$[`, which v1 read as a key and always missed; 2.0 indexes a document that is an array |

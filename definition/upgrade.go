@@ -74,7 +74,7 @@ var noteTexts = map[string]noteText{
 	"v1_http":                {noteAdded, "Added: 1.x never followed redirects (the 3xx response was the result) and bounded connecting and the TLS handshake only by the request timeout. 2.0 would follow redirects and allow 10s for each."},
 	"expected_statuses":      {noteAdded, "Added with every code from 200 to 499: 1.x counted those responses as successful, while 2.0 would count only 200-399. A step's status check still decides for its own step."},
 	"cookies_off":            {noteAdded, "Added as false: 1.x kept no cookies unless asked, while 2.0 keeps them by default."},
-	"cookie_jar":             {noteConverted, "1.x sent every cookie it kept with every request; 2.0 follows each cookie's domain, path, expiry and Secure rules."},
+	"cookie_jar":             {noteConverted, "1.x sent every cookie it kept with every request, in every scenario, for as long as the virtual user ran; 2.0 follows each cookie's domain, path, expiry and Secure rules, and every iteration starts with no cookies unless its scenario has a once_per_vu step."},
 	"data_defaults":          {noteAdded, "Added as sequential: with no mode, 1.x read the first row on every iteration, which 2.0 cannot express; 2.0 reads the rows in turn."},
 	"data_format_json":       {noteConverted, "1.x cloud runs refused a data format other than csv; 2.0 reads json data."},
 	"header_merged":          {noteConverted, "The header and headers maps are merged into headers, as the backend merges them for a 1.x run; headers wins a clash."},
@@ -93,7 +93,7 @@ var noteTexts = map[string]noteText{
 	"json_wildcard":          {noteConverted, "1.x read [*] in this selector as part of a key name, so the extractor always missed and failed the request; 2.0 reads [*] as every element of an array."},
 	"json_root_index":        {noteConverted, "1.x read the index after $ at the start of this selector as part of a key name and could not read a document that is an array, so the extractor always missed and failed the request; 2.0 reads it as an index into a document that is an array."},
 	"omitted_keys":           {noteDropped, "Left out: more keys than the notes name. Past the first 1000, the keys 1.x ignored or that changed nothing in 1.x cloud runs are not listed one by one."},
-	"template_refs":          {noteConverted, "1.x replaced a ${name} reference with its variable, or with nothing when it was unset, and had no built-ins. 2.0 sends a reference to an unknown name as written and fills built-ins such as ${uuid}, ${env.NAME} and ${expr: ...}."},
+	"template_refs":          {noteConverted, "1.x replaced a ${name} reference with its variable, or with nothing when it was unset, and had no built-ins. 2.0 sends a reference to an unknown name as written and fills built-ins such as ${uuid}, ${env.NAME} and ${expr: ...}. A value extracted in an earlier iteration, or extracted or read from a data file by another scenario, is unset in 2.0."},
 }
 
 // validateMessages is the validate_to_check message for each v1

@@ -362,9 +362,11 @@ type Scenario struct {
 	// Default think_time for each step that sets none: a duration or a
 	// range such as "1s-3s".
 	ThinkTime string `json:"think_time,omitempty"`
-	// Keep cookies between the steps of a run. On by default for
-	// schema_version 2.x, where false opts out; off by default in v1. An
-	// explicit false is kept when the definition is written back.
+	// Keep cookies from step to step. In schema_version 2.x they last one
+	// iteration, or as long as the virtual user runs when a step of the
+	// scenario has once_per_vu; in v1 they always last that long. On by
+	// default for schema_version 2.x, where false opts out; off by default
+	// in v1. An explicit false is kept when the definition is written back.
 	AutoHandleCookies *bool `json:"auto_handle_cookies,omitempty"`
 	// Steps, run in order. A step may be a step group.
 	Steps []Step `json:"steps" jsonschema:"required,minItems=1"`
@@ -459,9 +461,10 @@ type Step struct {
 	MaxRedirects int `json:"max_redirects,omitempty" contract:"v2" jsonschema:"minimum=0"`
 	// Run the step only on a virtual user's first iteration of this
 	// scenario, and again on the next iteration while it fails or any of
-	// its extractors misses. The variables it extracts stay set for later
-	// iterations, which skip the step. Not allowed in a run_once or
-	// teardown scenario.
+	// its extractors misses. Later iterations skip the step and keep the
+	// variables it extracted and the scenario's cookies; other variables,
+	// setup globals aside, start unset in each iteration. Not allowed in a
+	// run_once or teardown scenario.
 	OncePerVU bool `json:"once_per_vu,omitempty" contract:"v2"`
 	// Overrides http.discard_bodies for this step: true reads and drops
 	// the response body without keeping it, false keeps it. true is not
@@ -476,9 +479,10 @@ type Step struct {
 	// Preset cookies for this step, by name, as for the test-level cookies;
 	// one of the same name replaces the scenario's or the test's.
 	Cookies map[string]string `json:"cookies,omitempty" contract:"v2"`
-	// Drop the cookies the virtual user kept from earlier responses before
-	// this step's request (default false). Not allowed when the scenario's
-	// auto_handle_cookies is false, where it has no effect.
+	// Drop the scenario's cookies from earlier responses before this
+	// step's request (default false). Each iteration already starts with
+	// none, unless the scenario has a once_per_vu step. Not allowed when
+	// the scenario's auto_handle_cookies is false, where it has no effect.
 	ClearCookies bool `json:"clear_cookies,omitempty" contract:"v2"`
 	// Skip the step when this expression is true, e.g. "cart_count == 0".
 	// It is evaluated before the request is built; a skipped step sends

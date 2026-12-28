@@ -323,8 +323,11 @@
 // level replacing a cookie of the same name; names are HTTP tokens and
 // values are cookie-octets outside ${...} references, with no CR, LF or
 // NUL anywhere. How presets interact with the cookie jar, a Cookie header
-// and ClearCookies is the engine's to define. A Step's ClearCookies drops
-// the cookies kept from earlier responses before its request and is
+// and ClearCookies is the engine's to define. In schema_version 2.x every
+// iteration starts with no cookies from earlier responses, and with the
+// setup globals and the preset Vars as its only variables, except for what
+// a scenario with a OncePerVU step keeps. A Step's ClearCookies drops the
+// scenario's cookies from earlier responses before its request and is
 // refused where the scenario's AutoHandleCookies is false. Vars preset
 // variables on the test or a scenario at the lowest precedence (CSV
 // columns, extracted values and built-ins win); names are ASCII letters,
@@ -342,8 +345,8 @@
 // definition order, each by one virtual user; the variables they extract
 // become read-only globals that every load virtual user and every teardown
 // scenario reads as ${name}, and a later setup scenario sees the globals of
-// the earlier ones. A CSV column wins over a global (in the virtual user
-// that reads the row only), and a global wins over a built-in variable. A
+// the earlier ones. A CSV column wins over a global (in the iteration that
+// reads the row only), and a global wins over a built-in variable. A
 // failed setup step fails the run before the load starts; a stop during
 // setup ends it as stopped. Teardown scenarios run once each, in definition
 // order, after the load ends (completed, stopped or aborted), but not
@@ -363,15 +366,16 @@
 // scenario only; the virtual user tracks each such step per scenario, and
 // a reused arrival-rate virtual user does not run it again. The step is
 // done only when it succeeded and every extractor on it hit; otherwise it
-// runs again on the virtual user's next iteration of the scenario. Its
-// variables are never reset by later iterations, which skip it, though a
-// CSV column or another extractor of the same name still overwrites them.
-// Its requests count under its own name in every total, check and
-// threshold, and iteration_duration leaves out its time, think_time
-// included. Parse rejects OncePerVU on a step of a run_once or teardown
-// scenario, and on every step of a load scenario. The README section
-// "Once-per-VU steps" gives the full rules. once_per_vu joined
-// schema_version "2.0" while it is a preview.
+// runs again on the virtual user's next iteration of the scenario. Later
+// iterations skip it, and the scenario keeps, per virtual user, its
+// cookies and the variables its once steps set, though a CSV column or
+// another extractor of the same name still overwrites them. The step's
+// requests count under its own name in every total, check and threshold,
+// and iteration_duration leaves out its time, think_time included. Parse
+// rejects OncePerVU on a step of a run_once or teardown scenario, and on
+// every step of a load scenario. The README section "Once-per-VU steps"
+// gives the full rules. once_per_vu joined schema_version "2.0" while it
+// is a preview.
 //
 // # Think time (v2)
 //
