@@ -432,9 +432,11 @@ values and the `on_fail` default.
   `contains` must not be `""` for `header`, `body` and `url` (an empty
   string is in every value); `json` allows it.
 - `count` (a JSON array's length), `size` (the decoded response body, in
-  bytes) and `duration` (the total request time, the same measurement as
-  the duration thresholds) are comparisons such as `"> 0"`, `"< 50kb"` or
-  `"< 500ms"`. They use the operators, value forms, units and `==` rule of
+  bytes) and `duration` (the total request time, from just before the
+  request is sent until its whole response body has arrived, every
+  redirect followed included; the same measurement as the duration
+  thresholds) are comparisons such as `"> 0"`, `"< 50kb"` or `"< 500ms"`.
+  They use the operators, value forms, units and `==` rule of
   [threshold expressions](#thresholds) of the same kind, without the
   metric; `thresholds.ParseComparison` reads them.
 - `is` is one of `array`, `object`, `string`, `number`, `bool`, `null`.
@@ -1863,8 +1865,10 @@ Some 2.0 differences change only what a run reports, not a request or
 whether it succeeds, so nothing is written for them: request phase
 timings, iteration counts and durations, transport error names and the
 HTTP version counts, when a virtual user counts as active, that a request
-cut by the end of the run is not counted, and that a request that cannot
-be built is untimed.
+cut by the end of the run is not counted, that a request that cannot be
+built is untimed, and that a request's time includes the download of the
+response body, where v1 normally stopped at the response headers. A
+limit taken from v1 numbers may therefore need to be higher.
 
 This v1 definition:
 
