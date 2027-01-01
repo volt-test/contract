@@ -67,6 +67,7 @@ type wireScopeOut struct {
 	BytesSent     int64 `json:"bytes_sent"`
 	BytesReceived int64 `json:"bytes_received"`
 
+	LoadRequests          *int64 `json:"load_requests,omitempty"`
 	Checks                *int64 `json:"checks,omitempty"`
 	ChecksPassed          *int64 `json:"checks_passed,omitempty"`
 	Iterations            *int64 `json:"iterations,omitempty"`
@@ -193,6 +194,7 @@ type wireScopeIn struct {
 	BytesSent     wireInt `json:"bytes_sent"`
 	BytesReceived wireInt `json:"bytes_received"`
 
+	LoadRequests          wireInt `json:"load_requests"`
 	Checks                wireInt `json:"checks"`
 	ChecksPassed          wireInt `json:"checks_passed"`
 	Iterations            wireInt `json:"iterations"`
@@ -276,7 +278,8 @@ func EncodeSnapshot(s *Snapshot) ([]byte, error) {
 func encodeScope(sc *Scope, at place) (*wireScopeOut, error) {
 	w := &wireScopeOut{
 		Requests: sc.Requests, Failed: sc.Failed, BytesSent: sc.BytesSent, BytesReceived: sc.BytesReceived,
-		Checks: sc.Checks, ChecksPassed: sc.ChecksPassed, Iterations: sc.Iterations, DroppedIterations: sc.DroppedIterations,
+		LoadRequests: sc.LoadRequests,
+		Checks:       sc.Checks, ChecksPassed: sc.ChecksPassed, Iterations: sc.Iterations, DroppedIterations: sc.DroppedIterations,
 		InterruptedIterations: sc.InterruptedIterations,
 	}
 	var err error
@@ -578,7 +581,7 @@ const (
 // each kind of object. steps, last, is decoded only in a scenario.
 var memberKeys = [...][]string{
 	keysTop: {"start", "end", "responses", "test", "scenarios"},
-	keysScope: {"requests", "failed", "bytes_sent", "bytes_received",
+	keysScope: {"requests", "failed", "bytes_sent", "bytes_received", "load_requests",
 		"checks", "checks_passed", "iterations", "dropped_iterations", "interrupted_iterations",
 		"duration", "ttfb", "iteration_duration", "steps"},
 	keysDist: {"count", "sum_us", "min_us", "max_us", "hdr"},
@@ -797,6 +800,7 @@ func (d *snapshotDecoder) scope(dst *Scope, w *wireScopeIn, at place) error {
 	if err != nil {
 		return err
 	}
+	dst.LoadRequests = optional(w.LoadRequests)
 	dst.Checks, dst.ChecksPassed = optional(w.Checks), optional(w.ChecksPassed)
 	dst.Iterations, dst.DroppedIterations = optional(w.Iterations), optional(w.DroppedIterations)
 	dst.InterruptedIterations = optional(w.InterruptedIterations)

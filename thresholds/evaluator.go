@@ -154,7 +154,11 @@ func measure(s *Snapshot, sc *Scope, m Metric) (v, display float64, ok bool) {
 		if !ok {
 			return 0, 0, false
 		}
-		v := float64(sc.Requests) / span
+		n := sc.Requests
+		if sc.LoadRequests != nil {
+			n = *sc.LoadRequests
+		}
+		v := float64(n) / span
 		return v, v, true
 	case famRequests:
 		return count(sc.Requests)

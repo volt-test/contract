@@ -374,6 +374,59 @@ func TestEvaluateEveryMetric(t *testing.T) {
 	}
 }
 
+// rps counts a scope's load requests when they are set, 0 included, at
+// every scope; every other metric covers all of its requests. Nodes' counts
+// add over the merged window, and a node without them leaves the merge on
+// its requests.
+func TestRPSCountsLoadRequests(t *testing.T) {
+	node := func(start time.Time, requests, load int64) *thresholds.Snapshot {
+		sc := thresholds.Scope{Requests: requests, Failed: 1, LoadRequests: ptr(load)}
+		return &thresholds.Snapshot{Start: start, End: start.Add(30 * time.Second), Test: sc, Scenarios: map[string]*thresholds.ScenarioScope{
+			"browse": {Scope: sc, Steps: map[string]*thresholds.Scope{"home": ptrScope(sc)}},
+			"setup":  {Scope: thresholds.Scope{Requests: 5, LoadRequests: ptr(0)}},
+		}}
+	}
+	home := thresholds.Ref{Scenario: "browse", Step: "home"}
+	refs := []thresholds.Ref{{}, {Scenario: "browse"}, home}
+	rps := func(s *thresholds.Snapshot, want float64) {
+		t.Helper()
+		for _, ref := range refs {
+			if got := actual(t, evaluate(t, s, ref, "rps > 0")); got != want {
+				t.Errorf("rps of %+v = %v, want %v", ref, got, want)
+			}
+		}
+	}
+	a, b := node(t0, 80, 70), node(t0.Add(2*time.Second), 40, 26)
+	rps(a, 70.0/30)
+	if r := evaluate(t, a, thresholds.Ref{}, "rps > 2.5"); r.Status != thresholds.StatusFailed {
+		t.Errorf("rps > 2.5 with 70 of 80 requests in 30s = %s, want failed", r.Status)
+	}
+	if got := actual(t, evaluate(t, a, thresholds.Ref{Scenario: "setup"}, "rps > 0")); got != 0 {
+		t.Errorf("rps of a scenario outside the load = %v, want 0", got)
+	}
+	if got := actual(t, evaluate(t, a, home, "requests > 0")); got != 80 {
+		t.Errorf("requests = %v, want all 80", got)
+	}
+	if got := actual(t, evaluate(t, a, home, "error_rate > 0%")); got != 1.25 {
+		t.Errorf("error_rate = %v, want 1 of 80", got)
+	}
+
+	merged, err := thresholds.Merge(a, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rps(merged, 96.0/32)
+
+	old := node(t0, 40, 0)
+	old.Test.LoadRequests, old.Scenarios["browse"].LoadRequests, old.Scenarios["browse"].Steps["home"].LoadRequests = nil, nil, nil
+	for _, nodes := range [][]*thresholds.Snapshot{{a, old}, {old, a}} {
+		if merged, err = thresholds.Merge(nodes...); err != nil {
+			t.Fatal(err)
+		}
+		rps(merged, 120.0/30)
+	}
+}
+
 func mustPercent(p string) float64 {
 	switch p {
 	case "p50":
