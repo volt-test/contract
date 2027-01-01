@@ -1106,6 +1106,7 @@ func TestUpgradeV1DefaultsAudit(t *testing.T) {
 		{"transport: 2.0 names TLS and HTTP/2 errors and counts HTTP/2 responses", "reporting-only", v1Def("", "", ""), noExtraHTTP},
 		{"active virtual users: 2.0 counts one from the end of its ramp-up delay, and no request cut by the run's end", "reporting-only", v1Def("", "", ""), noExtraHTTP},
 		{"unbuildable requests: 2.0 leaves them untimed", "reporting-only", v1Def("", "", ""), noExtraHTTP},
+		{"response time: v1 ends at the response headers, 2.0 when the body has been read", "reporting-only", v1Def("", "", ""), noExtraHTTP},
 		{"description: v1 cloud drops it, 2.0 reports it", "reporting-only", v1Def(`"description":"d"`, "", ""),
 			func(t *testing.T, m map[string]any, _ *definition.Upgrade) {
 				eq(t, "description", m["description"], "d")
