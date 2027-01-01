@@ -18,7 +18,7 @@ against [result.schema.json](../schema/result.schema.json) and
 Each run used this command, with the definition on stdin:
 
 ```sh
-VOLTTEST_SCHEMA_PREVIEW=2.0 volt-test --output json --progress jsonl \
+volt-test --output json --progress jsonl \
   --progress-file progress.jsonl < definition.json > result.json
 ```
 
@@ -26,8 +26,8 @@ VOLTTEST_SCHEMA_PREVIEW=2.0 volt-test --output json --progress jsonl \
   `http://localhost:18080`. `/slow` answers 200 with a short JSON body
   after about 50 ms, and `/fail` answers 500.
 - The engine build reports `engine_version` 1.2.2. It was made before the
-  public preview, and the samples will be recorded again with a preview
-  build.
+  previews of 2.0.0 and, like them, also needed
+  `VOLTTEST_SCHEMA_PREVIEW=2.0` in its environment. Engine 2.0.0 does not.
 - The samples were recorded at `protocol_version` 2. Their fields are
   unchanged at 3, which only adds the cloud modes.
 - The runs were made without `--include-histograms`, so no sample has

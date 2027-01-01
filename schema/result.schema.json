@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/volt-test/contract/main/schema/result.schema.json",
   "title": "VoltTest result document",
-  "description": "The result of one run, written by `volt-test --output json` as one JSON document on stdout, and in --output-file when that flag is given. Some errors end a run without writing one. This format is a preview: any part of it can change until 2.0.0. New properties can be added without notice, so readers must ignore properties they do not know. See docs/running-the-engine.md in this repository.",
+  "description": "The result of one run, written by `volt-test --output json` as one JSON document on stdout, and in --output-file when that flag is given. Some errors end a run without writing one. This is the format of engine 2.0.0 and newer. New properties can be added without notice, so readers must ignore properties they do not know. See docs/running-the-engine.md in this repository.",
   "type": "object",
   "required": [
     "schema_version",
@@ -20,7 +20,7 @@
   ],
   "properties": {
     "schema_version": {
-      "description": "Schema version of the definition that was run: \"1\" for a v1 definition (schema_version missing or null, 1, \"1\" or \"1.0\"), \"2.0\" for a v2 definition (preview).",
+      "description": "Schema version of the definition that was run: \"1\" for a v1 definition (schema_version missing or null, 1, \"1\" or \"1.0\"), \"2.0\" for a v2 definition.",
       "type": "string"
     },
     "protocol_version": {
