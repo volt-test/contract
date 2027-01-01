@@ -18,8 +18,8 @@ type SchemaVersion struct {
 var (
 	// V1 is every definition written before schema_version existed.
 	V1 = SchemaVersion{Major: 1, Minor: 0}
-	// V2_0 is the first v2 format. It is an open preview until SDK 2.0.0
-	// ships: fields may still join it without a minor bump.
+	// V2_0 is the first v2 format. Its fields are final: a new one bumps
+	// the minor.
 	V2_0 = SchemaVersion{Major: 2, Minor: 0}
 )
 
@@ -32,7 +32,7 @@ var supported = []SchemaVersion{V1, V2_0}
 // Update both when an engine release adds support for a version.
 var minEngineRelease = map[string]string{
 	"1":   "any",
-	"2.0": "unreleased",
+	"2.0": "2.0.0",
 }
 
 // SupportedSchemaVersions returns the schema versions this module reads,

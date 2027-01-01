@@ -153,7 +153,7 @@ func TestCheckSupported(t *testing.T) {
 		{"2.1 on 2.0 reader", v21, []string{"1", "2.0"},
 			`definition: schema_version "2.1" is not supported (supported: "1", "2.0"); it needs a newer engine release; see https://github.com/volt-test/contract#compatibility`},
 		{"2.0 on v1-only engine", definition.V2_0, []string{"1"},
-			`definition: schema_version "2.0" is not supported (supported: "1"); minimum engine release: unreleased; see https://github.com/volt-test/contract#compatibility`},
+			`definition: schema_version "2.0" is not supported (supported: "1"); minimum engine release: 2.0.0; see https://github.com/volt-test/contract#compatibility`},
 		{"v1 on 2.x-only reader", definition.V1, []string{"2.0"},
 			`definition: schema_version "1" is not supported (supported: "2.0"); minimum engine release: any; see https://github.com/volt-test/contract#compatibility`},
 		{"3.0 on empty list", definition.SchemaVersion{Major: 3}, nil,

@@ -11,10 +11,9 @@ how they differ.
 
 ## Status
 
-The flags, output and exit codes on this page are a preview. Any part of
-them can change until 2.0.0. New properties can be added without notice,
-so a reader must ignore properties it does not know, in every JSON object
-the engine writes.
+This page describes engine 2.0.0 and newer. New properties can be added
+without notice, so a reader must ignore properties it does not know, in
+every JSON object the engine writes.
 
 The formats are defined by two JSON Schemas:
 
@@ -31,28 +30,28 @@ receipt, status line and error line of the cloud modes have no schema:
 Release binaries are published on
 [volt-test/binaries](https://github.com/volt-test/binaries/releases),
 named `volt-test-<os>-<arch>` (`volt-test-windows-amd64.exe` on Windows).
-Releases up to 1.2.2 do not have the flags on this page: it describes the
-2.0 preview builds. This page calls the binary `volt-test`. Flags take
-one or two dashes: `-output` and `--output` are the same flag.
+Releases up to 1.2.2 do not have the flags on this page. This page calls
+the binary `volt-test`. Flags take one or two dashes: `-output` and
+`--output` are the same flag.
 
 ## Checking the engine
 
 ```sh
-VOLTTEST_SCHEMA_PREVIEW=2.0 volt-test --version --json
+volt-test --version --json
 ```
 
 prints one JSON object on one line:
 
 ```json
-{"engine_version":"1.2.2","protocol_version":2,"supported_schema_versions":["1","2.0"]}
+{"engine_version":"2.0.0","protocol_version":3,"supported_schema_versions":["1","2.0"]}
 ```
 
 - `engine_version` is a plain string. It can carry a suffix, as in
   `2.0.0-preview.1`, so do not parse it as `X.Y.Z`.
 - `protocol_version` versions the flags, the result document, the progress
   stream and the exit codes. It goes up when one of them changes in a way
-  a caller has to know about, such as a new progress event, but until
-  2.0.0 a change may not raise it. This page describes version 3:
+  a caller has to know about, such as a new progress event. This page
+  describes version 3:
   - **2:** local runs, as described on this page.
   - **3:** adds the [cloud modes](#running-in-the-cloud). Local runs
     (flags, result document, progress stream and exit codes) are the
@@ -60,21 +59,19 @@ prints one JSON object on one line:
 - `supported_schema_versions` lists the definition `schema_version` values
   the engine accepts.
 
-The example comes from a build made before the public preview, which
-reports `engine_version` 1.2.2 and `protocol_version` 2, as the
-[samples](../samples/README.md) do. A build with the cloud modes reports
-`protocol_version` 3 or higher; check for it before using them.
+The [samples](../samples/README.md) come from an older build, which
+reports `engine_version` 1.2.2 and `protocol_version` 2. A build with the
+cloud modes reports `protocol_version` 3 or higher; check for it before
+using them.
 
-Until 2.0.0, a `"2.0"` definition needs the preview switch
-`VOLTTEST_SCHEMA_PREVIEW=2.0` in the engine's environment, for
-`--version` and for the run. Without it, `supported_schema_versions` is
-`["1"]`, and a run of a `"2.0"` definition fails with
-`schema_version "2.0" is not supported` and exit code 2.
+The preview builds of 2.0.0 (`2.0.0-preview.1` to `2.0.0-preview.3`) run a
+`"2.0"` definition only with `VOLTTEST_SCHEMA_PREVIEW=2.0` in their
+environment. Engine 2.0.0 and newer do not read that variable.
 
 ## Starting a run
 
 ```sh
-VOLTTEST_SCHEMA_PREVIEW=2.0 volt-test --output json \
+volt-test --output json \
   --progress jsonl --progress-file progress.jsonl < definition.json
 ```
 
@@ -197,8 +194,8 @@ writes an [error line](#error-lines).
 
 - a usage error;
 - empty or malformed stdin: `Error decoding test config: <message>`;
-- an invalid definition, including a `"2.0"` definition without the
-  preview switch: `Error: test definition: <message>`;
+- an invalid definition, or a `schema_version` the engine does not
+  support: `Error: test definition: <message>`;
 - an output or progress file that cannot be opened:
   `Error: open output file: <message>` or
   `Error: open progress file: <message>`;
@@ -288,8 +285,7 @@ caller only starts the engine and reads what it writes.
 
 ### Selecting cloud mode
 
-- `--cloud` needs a `"2.0"` definition and, until 2.0.0, the preview
-  switch `VOLTTEST_SCHEMA_PREVIEW=2.0` in the engine's environment.
+- `--cloud` needs a `"2.0"` definition.
 - `--cloud` with a v1 definition is a config error. A v1 definition
   still goes to the cloud as before, with `cloud: true` and `api_key`
   in the definition; that path is unchanged.

@@ -197,7 +197,7 @@
 // "Extracting from arrays" gives the rules.
 //
 // Checks, expected_statuses and the extractor keys required, on_fail and
-// pick joined schema_version "2.0" while it is a preview.
+// pick joined schema_version "2.0" while it was a preview.
 //
 // # HTTP and TLS options (v2)
 //
@@ -261,7 +261,7 @@
 // with json and html checks and extractors.
 //
 // The http and tls objects and the step keys follow_redirects and
-// max_redirects joined schema_version "2.0" while it is a preview, and so
+// max_redirects joined schema_version "2.0" while it was a preview, and so
 // did the http body and timeout keys, discard_body, response_type and a
 // request's timeout.
 //
@@ -291,7 +291,7 @@
 // preallocated_virtual_users is required, and max_virtual_users 0 means
 // preallocated_virtual_users. Parse leaves these defaults, and those of
 // initial_virtual_users and the graces, to the reader. load joined
-// schema_version "2.0" while it is a preview. The test-level load takes
+// schema_version "2.0" while it was a preview. The test-level load takes
 // these two types only, and no stop_grace of its own: the top-level
 // stop_grace applies to it.
 //
@@ -315,7 +315,7 @@
 // max_virtual_users (or preallocated_virtual_users when max_virtual_users
 // is absent) for LoadRate and LoadRampingRate. CloudProblems does not
 // refuse pools. A scenario's load and start_at joined schema_version
-// "2.0" while it is a preview.
+// "2.0" while it was a preview.
 //
 // # Cookies and variables (v2)
 //
@@ -335,7 +335,7 @@
 // *bool so that an explicit false survives Marshal; it is on by default
 // for schema_version 2.x and off in v1. DataConfig takes data_format
 // "json" as well as "csv" in v2, has_header with "csv" only. These joined
-// schema_version "2.0" while it is a preview.
+// schema_version "2.0" while it was a preview.
 //
 // # Setup and teardown (v2)
 //
@@ -358,7 +358,7 @@
 // and any other scenario extracting a variable a setup scenario extracts.
 // VoltTest Cloud does not run them yet. The README section "Setup and
 // teardown" gives the full rules. run_once and teardown joined
-// schema_version "2.0" while it is a preview.
+// schema_version "2.0" while it was a preview.
 //
 // # Once-per-VU steps (v2)
 //
@@ -375,7 +375,7 @@
 // rejects OncePerVU on a step of a run_once or teardown scenario, and on
 // every step of a load scenario. The README section "Once-per-VU steps"
 // gives the full rules. once_per_vu joined schema_version "2.0" while it
-// is a preview.
+// was a preview.
 //
 // # Think time (v2)
 //
@@ -387,7 +387,7 @@
 // a uniformly random pause between the bounds, both included, each time
 // the step runs. ParseThinkTime reads a value as Parse validates it. v1
 // never validates think_time: Parse keeps a range or a negative value as
-// written. Ranges joined schema_version "2.0" while it is a preview.
+// written. Ranges joined schema_version "2.0" while it was a preview.
 //
 // # Request bodies (v2)
 //
@@ -418,7 +418,7 @@
 // a Host header takes one value, whatever its case. The README section
 // "Request bodies" gives the full rules. body_type, body_json, fields,
 // files, body_base64 and header arrays joined schema_version "2.0" while
-// it is a preview.
+// it was a preview.
 //
 // # Dynamic steps (v2)
 //
@@ -433,7 +433,7 @@
 // into the definition. ScanTemplate reads the ${...} references of a
 // template, a ${expr: ...} expression ending at the "}" that balances its
 // braces outside quoted text. The README section "Dynamic steps" gives
-// the full rules. They joined schema_version "2.0" while it is a preview.
+// the full rules. They joined schema_version "2.0" while it was a preview.
 //
 // # VoltTest Cloud (v2)
 //

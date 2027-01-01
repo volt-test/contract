@@ -28,9 +28,9 @@ It is generated from the Go types; run
 v2 and later definitions carry `schema_version` as a `"MAJOR.MINOR"` string.
 
 - Missing, `null`, `1`, `"1"` or `"1.0"` means v1.
-- v2 is `"2.0"`. It is a preview until SDK 2.0.0 ships: fields may still
-  join `"2.0"` until then. After that, each new definition field bumps the
-  minor. [Checks](#checks), `expected_statuses`, the extractor keys
+- v2 is `"2.0"`, and its fields are final. Each new definition field bumps
+  the minor. Before engine 2.0.0 it was a preview, and fields could still
+  join it. [Checks](#checks), `expected_statuses`, the extractor keys
   `required`, `on_fail` and [`pick`](#extracting-from-arrays), and the
   [HTTP and TLS options](#http-and-tls-options) (`http`, `tls` and a
   step's `follow_redirects` and `max_redirects`), the [arrival-rate
@@ -54,7 +54,7 @@ v2 and later definitions carry `schema_version` as a `"MAJOR.MINOR"` string.
   (`data_format: "json"`) and [dynamic steps](#dynamic-steps) (a step's
   `skip_if`, `only_if`, `repeat`, `foreach` and `steps`, the `assert`
   check type with `expr`, and `${expr: ...}` in templates) joined `"2.0"`
-  under this rule.
+  that way.
 - A reader rejects an unknown major, or a minor newer than it supports.
 
 The module version and `schema_version` move independently: schema `"2.0"`
@@ -682,7 +682,7 @@ turns following off.
 `http_timeout` and `http_debug` stay at the top level; there is no
 `http.timeout` or `http.debug`.
 
-These keys joined `"2.0"` while it is a preview (see
+These keys joined `"2.0"` while it was a preview (see
 [schema_version](#schema_version)). v1 definitions drop them unread.
 
 ### Timeouts
@@ -964,7 +964,7 @@ this scenario. `start_at` delays its start.
   whether VoltTest Cloud runs them is the backend's decision.
 
 A scenario's `load` and `start_at` and the `"constant"` and `"stages"`
-types joined schema_version "2.0" while it is a preview.
+types joined schema_version "2.0" while it was a preview.
 
 ## Ramp start and graceful stop
 
@@ -1099,7 +1099,7 @@ before they stop:
 - `{}` reads as absent at every level.
 
 `cookies`, `clear_cookies` and `vars` joined schema_version "2.0" while
-it is a preview.
+it was a preview.
 
 ## JSON data files
 
@@ -1109,7 +1109,7 @@ variables. The modes (`sequential`, `random`, `unique`) and the
 `data_source`, `data_content` and dispatch-only `data_download_url` keys
 are the same. `has_header` applies to CSV only; `Parse` refuses it with
 `"json"`. `Parse` does not read the file's content. `"json"` joined
-schema_version "2.0" while it is a preview; v1 never checks
+schema_version "2.0" while it was a preview; v1 never checks
 `data_format`.
 
 ## Setup and teardown
@@ -1205,7 +1205,7 @@ run its load scenario once.)
   and rejects a definition that has them (see
   [VoltTest Cloud](#volttest-cloud)).
 
-`run_once` and `teardown` joined schema_version "2.0" while it is a
+`run_once` and `teardown` joined schema_version "2.0" while it was a
 preview.
 
 ## Once-per-VU steps
@@ -1270,7 +1270,7 @@ once stays logged in.
   whose every step has it, which would leave later iterations empty.
   `false` reads as absent.
 
-`once_per_vu` joined schema_version "2.0" while it is a preview.
+`once_per_vu` joined schema_version "2.0" while it was a preview.
 
 ## Think time
 
@@ -1300,7 +1300,7 @@ none. In v2 it is a duration, or a range for a random pause:
 - **v1.** v1 never validates `think_time`: `Parse` keeps a range or a
   negative value as written, and the engines read a range as no pause.
 
-Think time ranges joined schema_version "2.0" while it is a preview.
+Think time ranges joined schema_version "2.0" while it was a preview.
 
 ## Request bodies
 
@@ -1382,7 +1382,7 @@ A request's `body_type` says how its body is built:
   and `body_base64` are dropped unread.
 
 `body_type`, `body_json` and `fields` joined schema_version "2.0" while it
-is a preview, and so did `multipart`, `files` and `body_base64`.
+was a preview, and so did `multipart`, `files` and `body_base64`.
 
 ### Multipart and binary bodies
 
@@ -1536,7 +1536,7 @@ the same way for every reader:
   shell-style default can be a secret. `${env.A|default:"x"}` is a valid
   name with a filter.
 
-Dynamic steps joined schema_version "2.0" while it is a preview.
+Dynamic steps joined schema_version "2.0" while it was a preview.
 
 ## VoltTest Cloud
 
@@ -1957,7 +1957,7 @@ whether a run passed. The formats are defined by
 [`schema/result.schema.json`](schema/result.schema.json) and
 [`schema/progress.schema.json`](schema/progress.schema.json), and
 [`samples/`](samples/README.md) holds real runs that validate against
-them. Like v2 definitions, both formats are a preview until 2.0.0.
+them. This is the format of engine 2.0.0 and newer.
 
 ## Compatibility
 
@@ -1966,7 +1966,7 @@ The first VoltTest engine release that reads each `schema_version`.
 | schema_version | Minimum engine release |
 |---|---|
 | `1` | any |
-| `2.0` | unreleased |
+| `2.0` | 2.0.0 |
 
 ## Usage
 
