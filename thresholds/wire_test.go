@@ -35,14 +35,14 @@ func wireSnapshot(t testing.TB) *thresholds.Snapshot {
 	t.Helper()
 	zone := time.FixedZone("x", 5*3600+30*60)
 	home := thresholds.Scope{
-		Requests: 40, Failed: 1, BytesSent: 4000, BytesReceived: 90000,
+		Requests: 40, Failed: 1, BytesSent: 4000, BytesReceived: 90000, LoadRequests: ptr(33),
 		Checks: ptr(80), ChecksPassed: ptr(79),
 		Duration: dist(t, values(1, 40)...), TTFB: dist(t, values(2, 40)...),
 	}
 	// Values but no histogram: the percentiles are unknown.
 	search := thresholds.Scope{Requests: 2, Duration: thresholds.Distribution{Count: 2, SumUs: 3000, MinUs: 1000, MaxUs: 2000}}
 	browse := thresholds.Scope{
-		Requests: 42, Failed: 1, BytesSent: 4100, BytesReceived: 91000,
+		Requests: 42, Failed: 1, BytesSent: 4100, BytesReceived: 91000, LoadRequests: ptr(0),
 		Checks: ptr(80), ChecksPassed: ptr(79), Iterations: ptr(20), DroppedIterations: ptr(0), InterruptedIterations: ptr(2),
 		Duration: dist(t, values(3, 42)...), IterationDuration: dist(t, values(4, 20)...),
 	}
@@ -153,6 +153,9 @@ func TestSnapshotWireRoundTrip(t *testing.T) {
 	if got.Test.Iterations != nil || got.Scenarios["buy"].Checks == nil || *got.Scenarios["buy"].Checks != 0 {
 		t.Errorf("optional counters: test iterations %v, buy checks %v", got.Test.Iterations, got.Scenarios["buy"].Checks)
 	}
+	if l := got.Test.LoadRequests; l == nil || *l != 0 || got.Scenarios["buy"].LoadRequests != nil {
+		t.Errorf("load requests: test %v, buy %v; want 0 and none", l, got.Scenarios["buy"].LoadRequests)
+	}
 	home := got.Scenarios["browse"].Steps["home"]
 	if home.Duration.Hist == nil || home.Duration.Hist.TotalCount() != 40 || !home.Duration.Hist.Equals(s.Scenarios["browse"].Steps["home"].Duration.Hist) {
 		t.Errorf("home histogram did not round-trip")
@@ -203,7 +206,7 @@ func TestSnapshotWireRoundTrip(t *testing.T) {
 		t.Errorf("hdr is not the EncodeHistogram text")
 	}
 	for _, key := range []string{"start", "end", "responses", "test", "scenarios", "requests", "failed", "bytes_sent",
-		"bytes_received", "checks", "checks_passed", "dropped_iterations", "interrupted_iterations", "duration", "iteration_duration", "steps",
+		"bytes_received", "load_requests", "checks", "checks_passed", "dropped_iterations", "interrupted_iterations", "duration", "iteration_duration", "steps",
 		"count", "sum_us", "min_us", "max_us", "hdr"} {
 		if !strings.Contains(string(b), `"`+key+`":`) {
 			t.Errorf("key %q not written", key)
@@ -408,6 +411,9 @@ func TestDecodeSnapshotRefuses(t *testing.T) {
 		{"duplicate steps", head + `,"scenarios":{"a":{` + scopeKeys + `,"steps":{},"steps":{"b":` + scope + `}}}}`, thresholds.ErrMalformedSnapshot, `scenario "a": "steps" appears twice`},
 		{"duplicate step counter", head + `,"scenarios":{"a":{` + scopeKeys + `,"steps":{"b":{` + scopeKeys + `,"dropped_iterations":1,"dropped_iterations":1}}}}}`, thresholds.ErrMalformedSnapshot, `scenario "a", step "b": "dropped_iterations" appears twice`},
 		{"duplicate interrupted counter, folded", head + `,"scenarios":{"a":{` + scopeKeys + `,"interrupted_iterations":1,"Interrupted_Iterations":null}}}`, thresholds.ErrMalformedSnapshot, `scenario "a": "interrupted_iterations" appears twice`},
+		{"duplicate load requests, folded", head[:len(head)-1] + `,"load_requests":1,"Load_Requests":1}}`, thresholds.ErrMalformedSnapshot, `test: "load_requests" appears twice`},
+		{"load requests string", head + `,"scenarios":{"a":{` + scopeKeys + `,"steps":{"b":{` + scopeKeys + `,"load_requests":"1"}}}}}`, thresholds.ErrMalformedSnapshot, `malformed snapshot: scenario "a", step "b": load_requests: wrong type or out of range`},
+		{"more load requests than requests", head[:len(head)-1] + `,"load_requests":4}}`, thresholds.ErrInvalidScope, `test: invalid scope: more load requests than requests`},
 		{"duplicate count", head[:len(head)-1] + `,"ttfb":{` + distKeys + `,"count":1}}}`, thresholds.ErrMalformedSnapshot, `test, ttfb: "count" appears twice`},
 		{"duplicate hdr, folded", head[:len(head)-1] + `,"duration":{` + distKeys + `,"hdr":"x","HDR":"y"}}}`, thresholds.ErrMalformedSnapshot, `test, duration: "hdr" appears twice`},
 		{"duplicate step hdr", head + `,"scenarios":{"a":{` + scopeKeys + `,"steps":{"b":{` + scopeKeys + `,"ttfb":{` + distKeys + `,"hdr":null,"hdr":"x"}}}}}}`, thresholds.ErrMalformedSnapshot, `scenario "a", step "b", ttfb: "hdr" appears twice`},
@@ -459,6 +465,14 @@ func TestDecodeSnapshotRefuses(t *testing.T) {
 	s = mustDecode(t, []byte(head[:len(head)-1]+`,"checks":null}}`))
 	if s.Test.Checks != nil {
 		t.Errorf("null checks = %v", *s.Test.Checks)
+	}
+	// Without load requests, absent or null, rps counts the requests: 3 in
+	// a minute. With them it counts those.
+	for doc, want := range map[string]float64{"": 3.0 / 60, `,"load_requests":null`: 3.0 / 60, `,"load_requests":2`: 2.0 / 60} {
+		s = mustDecode(t, []byte(head[:len(head)-1]+doc+`}}`))
+		if got := actual(t, evaluate(t, s, thresholds.Ref{}, "rps > 0")); got != want {
+			t.Errorf("rps with %q = %v, want %v", doc, got, want)
+		}
 	}
 	// Keys match ignoring ASCII case, and an unknown key of 32 bytes is
 	// ignored.

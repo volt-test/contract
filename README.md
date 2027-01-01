@@ -348,6 +348,9 @@ threshold:
   merged from several nodes gets the run's numbers, not averages of the
   nodes' numbers. `rps` uses that whole window at every scope, so a
   scenario that ran for part of the test shows a diluted rate.
+- `rps` counts the requests that finished within that window: the load's
+  own. Requests of a setup or a teardown, and those that finish after the
+  load's end, count in the other metrics only.
 - A percentile reads the top of its HDR bucket, up to 0.1% above the
   recorded values (500ms exactly reads as 500.223ms), so compare
   latencies with `<` or `<=` and some headroom, not `==`.
@@ -380,6 +383,9 @@ writes a snapshot as JSON and `thresholds.DecodeSnapshot` reads it back:
   every scope. `checks`, `checks_passed`, `iterations`,
   `dropped_iterations` and `interrupted_iterations` are left out when not
   measured, which is not the same as 0.
+- `load_requests` is how many of `requests` finished between `start` and
+  `end`, and is what `rps` counts. Without it `rps` counts `requests`; a
+  merge needs it from every node, or it is left out of the result.
 - `duration`, `ttfb` and `iteration_duration` are left out when there
   are no values. When present they need `count` (above 0), `sum_us`,
   `min_us` and `max_us`; `hdr` is the scope's HDR histogram as a JSON
@@ -1195,8 +1201,8 @@ run its load scenario once.)
   leave seeded data behind.
 - **Timing and results.** `duration`, `stages` and `load` time the load
   only, from the end of setup. Setup and teardown requests count in the
-  test totals (including `rps`) and are also reported under their own
-  scenario names, once, not per virtual user.
+  test totals and are also reported under their own scenario names, once,
+  not per virtual user. An `rps` threshold leaves them out.
 - **Rules.** `Parse` rejects `run_once` and `teardown` on the same
   scenario, a `weight` above 0 on either, a definition with no load
   scenario, and an extractor in any other scenario (another setup

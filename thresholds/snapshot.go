@@ -26,6 +26,12 @@ type Distribution struct {
 type Scope struct {
 	Requests, Failed, BytesSent, BytesReceived int64
 
+	// LoadRequests is how many of Requests finished within the snapshot's
+	// window, from Start to End. rps counts these. A producer sets it when
+	// Requests also holds others, such as those a setup sent or those that
+	// finished after the load's end; nil means rps counts Requests.
+	LoadRequests *int64
+
 	Checks, ChecksPassed, Iterations, DroppedIterations, InterruptedIterations *int64
 
 	Duration, TTFB, IterationDuration Distribution
@@ -40,7 +46,8 @@ type ScenarioScope struct {
 
 // Snapshot is the measurements of one run, or of one node's share of a
 // run, by scope. Scenarios are keyed by name. Start and End bound the
-// measurement window; rps is Requests over End-Start at every scope.
+// measurement window; rps is LoadRequests (Requests when nil) over
+// End-Start at every scope.
 // Responses is the number of responses received over the whole test. No
 // threshold reads it; it is there for a consumer that needs a floor on
 // the responses behind a verdict. It may differ from Test.Requests.
@@ -96,6 +103,7 @@ func (s *Scope) Add(o *Scope) error {
 		v := add(*a, *b)
 		return &v
 	}
+	r.LoadRequests = opt(s.LoadRequests, o.LoadRequests)
 	r.Checks = opt(s.Checks, o.Checks)
 	r.ChecksPassed = opt(s.ChecksPassed, o.ChecksPassed)
 	r.Iterations = opt(s.Iterations, o.Iterations)
@@ -191,13 +199,16 @@ func (s *Scope) check() error {
 			return fmt.Errorf("%w: negative counter", ErrInvalidScope)
 		}
 	}
-	for _, p := range []*int64{s.Checks, s.ChecksPassed, s.Iterations, s.DroppedIterations, s.InterruptedIterations} {
+	for _, p := range []*int64{s.LoadRequests, s.Checks, s.ChecksPassed, s.Iterations, s.DroppedIterations, s.InterruptedIterations} {
 		if p != nil && *p < 0 {
 			return fmt.Errorf("%w: negative counter", ErrInvalidScope)
 		}
 	}
 	if s.Failed > s.Requests {
 		return fmt.Errorf("%w: more failed requests than requests", ErrInvalidScope)
+	}
+	if s.LoadRequests != nil && *s.LoadRequests > s.Requests {
+		return fmt.Errorf("%w: more load requests than requests", ErrInvalidScope)
 	}
 	if s.Checks != nil && s.ChecksPassed != nil && *s.ChecksPassed > *s.Checks {
 		return fmt.Errorf("%w: more passed checks than checks", ErrInvalidScope)
@@ -248,6 +259,7 @@ func (s *Scope) Clone() *Scope {
 		v := *p
 		return &v
 	}
+	c.LoadRequests = cp(s.LoadRequests)
 	c.Checks, c.ChecksPassed = cp(s.Checks), cp(s.ChecksPassed)
 	c.Iterations, c.DroppedIterations = cp(s.Iterations), cp(s.DroppedIterations)
 	c.InterruptedIterations = cp(s.InterruptedIterations)

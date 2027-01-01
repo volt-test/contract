@@ -38,7 +38,7 @@
 //	metric                  kind        value
 //	error_rate              rate        failed requests / requests
 //	check_rate              rate        passed checks / checks
-//	rps                     throughput  requests per second
+//	rps                     throughput  requests per second, over the load
 //	requests                count       requests sent
 //	failed                  count       failed requests
 //	iterations              count       completed scenario runs
@@ -115,7 +115,7 @@
 //	ttfb*, iteration_dur*   the same, on TTFB / IterationDuration
 //	error_rate              Failed / Requests                 %
 //	check_rate              ChecksPassed / Checks             %
-//	rps                     Requests / (End - Start)          req/s
+//	rps                     LoadRequests / (End - Start)      req/s
 //	requests, failed        Requests, Failed                  "" (a count)
 //	iterations, dropped_... Iterations, DroppedIterations     ""
 //	interrupted_iterations  InterruptedIterations             ""
@@ -126,6 +126,12 @@
 // histogram. Comparisons run in canonical units (microseconds, fractions,
 // bytes); Result.Actual converts for display only: milliseconds rounded
 // to the microsecond, rates in percent.
+//
+// rps counts the requests that finished within the window, LoadRequests.
+// Without it (nil) rps counts Requests, which is the same number unless the
+// run also made requests outside the window: in a setup or a teardown, or
+// ones that finished after the load's end. Every other metric covers all of
+// the scope's requests, those included.
 //
 // rps uses the snapshot's window (Start to End) at every scope, so on a
 // merged run it is wall-clock throughput, not the sum of the nodes'
@@ -218,6 +224,7 @@
 //	SCOPE  "requests", "failed", "bytes_sent", "bytes_received": required
 //	       "checks", "checks_passed", "iterations", "dropped_iterations",
 //	       "interrupted_iterations": left out when not measured
+//	       "load_requests": left out when rps counts "requests"
 //	       "duration", "ttfb", "iteration_duration": DIST, left out when
 //	       there are no values
 //	DIST   "count", "sum_us", "min_us", "max_us": required, count > 0
@@ -264,7 +271,8 @@
 //   - An optional counter stays set only when it is set on every side; a
 //     nil anywhere gives nil, so an unmeasured counter is never mistaken
 //     for 0. A producer that measures a counter reports 0, not nil, for a
-//     scope where nothing happened.
+//     scope where nothing happened. The same goes for LoadRequests: with a
+//     nil on one side, rps counts the merged Requests.
 //   - Count and SumUs add; MinUs and MaxUs come only from sides with
 //     Count > 0, so an empty side never contributes a 0 minimum.
 //   - Histograms are merged into a new histogram after their
@@ -278,10 +286,11 @@
 //   - Start is the earliest start and End the latest end.
 //   - Snapshot.Responses add; Merge rejects a negative one.
 //
-// Every scope must satisfy Failed <= Requests, ChecksPassed <= Checks when
-// both are set, and Hist.TotalCount() <= Count for each distribution (a
-// producer may leave values out of a histogram, never add any); counters
-// and sums must not be negative. Merge and Add reject a scope that breaks
+// Every scope must satisfy Failed <= Requests, LoadRequests <= Requests
+// when it is set, ChecksPassed <= Checks when both are set, and
+// Hist.TotalCount() <= Count for each distribution (a producer may leave
+// values out of a histogram, never add any); counters and sums must not
+// be negative. Merge and Add reject a scope that breaks
 // these, and Evaluate gives every threshold on it no_data.
 //
 // Merge fails with ErrInvalidScope on no snapshots, a nil snapshot, a
